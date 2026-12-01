@@ -171,7 +171,7 @@ export function ChatActionsDialog({ selectedActions, onActionsChange, onClose, c
       className="m-auto w-[min(560px,calc(100%-24px))] max-w-none rounded-xl border border-[--border-subtle] bg-[--bg-raised] p-0 text-[--text-primary] shadow-2xl backdrop:bg-black/45"
     >
       <div className="flex max-h-[min(82vh,720px)] flex-col" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
-        <header className="flex items-center gap-2 border-b border-[--border-subtle] px-4 py-3">
+        <header className="flex shrink-0 items-center gap-2 border-b border-[--border-subtle] px-4 py-3">
           {draft && <button type="button" className={buttonClass} aria-label="Back to actions" disabled={busy}
             onClick={() => { setDraft(undefined); setQuery(''); }}><IconArrowLeft size={17} /></button>}
           <h2 id={id} className="flex-1 text-sm font-medium">
@@ -179,7 +179,8 @@ export function ChatActionsDialog({ selectedActions, onActionsChange, onClose, c
           </h2>
           <button type="button" onClick={onClose} disabled={busy} aria-label="Close actions" className={buttonClass}><IconX size={16} /></button>
         </header>
-        <fieldset disabled={busy} className="min-h-0 space-y-4 overflow-y-auto p-4">
+        <div className="min-h-0 flex-1 overflow-y-auto">
+        <fieldset disabled={busy} className="min-w-0 space-y-4 p-4">
           {!ops && (loadingError ? (
             <div role="alert" className="text-[13px]">
               {loadingError} <button type="button" className={buttonClass} onClick={() => { setLoadingError(''); setAttempt(attempt + 1); }}>Retry</button>
@@ -303,8 +304,9 @@ export function ChatActionsDialog({ selectedActions, onActionsChange, onClose, c
             </section>
           )}
         </fieldset>
+        </div>
         {draft && (
-          <footer className="space-y-2 border-t border-[--border-subtle] px-4 py-3">
+          <footer className="shrink-0 space-y-2 border-t border-[--border-subtle] px-4 py-3">
             {issues.length > 0 && (
               <div role="status" className="max-h-24 overflow-y-auto text-xs text-[--text-secondary]">
                 <p>{issues.length} {issues.length === 1 ? 'value needs' : 'values need'} attention</p>

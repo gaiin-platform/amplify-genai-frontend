@@ -103,7 +103,9 @@ export const ParameterBindingEditor: React.FC<ParameterBindingEditorProps> = ({
                 const inputId = `${id}-${paramName}`;
                 const raw = paramValues[paramName] ?? '';
                 const manual = validateManual && mode === 'manual';
-                const { error, warning } = manual ? validateManualParam(paramName, raw, paramInfo) : {};
+                const { error, warning } = manual
+                    ? validateManualParam(paramName, raw, paramInfo)
+                    : { error: undefined, warning: undefined };
                 const options: unknown[] | undefined = manual
                     ? paramInfo.enum ?? (paramInfo.type === 'boolean' ? [true, false] : undefined)
                     : undefined;

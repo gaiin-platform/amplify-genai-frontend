@@ -1927,7 +1927,7 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
             onActionsDialogChange?.(null);
             if (actionsDialog === 'browse') {
               const trigger = refs.reference.current;
-              if (trigger instanceof HTMLElement) trigger.focus();
+              if (trigger instanceof HTMLElement) requestAnimationFrame(() => trigger.focus());
             }
           }}
           configureSelected={actionsDialog === 'configure'}

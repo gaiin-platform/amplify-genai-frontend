@@ -1479,7 +1479,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
                         !messageIsStreaming && canSend ? 'auto' : 'none',
                       cursor: 'pointer',
                     }}
-                    onClick={handleSend}
+                    onClick={() => handleSend()}
                     title="Send (Enter)"
                     aria-label="Send message"
                   >
