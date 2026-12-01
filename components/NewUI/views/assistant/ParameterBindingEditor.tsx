@@ -247,6 +247,7 @@ export const ParameterBindingEditor: React.FC<ParameterBindingEditorProps> = ({
                                         </div>
                                     ))}
                                     <button type="button" id={items.length === 0 ? inputId : undefined}
+                                        aria-label={`Add item to ${formatParamName(paramName)}`}
                                         aria-describedby={control['aria-describedby']}
                                         className="flex items-center gap-1 rounded px-2 py-1 text-xs text-[--text-secondary] hover:bg-[--bg-hover]"
                                         onClick={() => onParamValueChange(paramName, JSON.stringify([...items, '']))}>
