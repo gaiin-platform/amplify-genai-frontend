@@ -79,6 +79,8 @@ import { Filter } from 'bad-words';
 import { updateGroupAssistants } from '@/services/groupsService';
 import { collectOtherMembers, createGroupWithMembers } from '@/components/NewUI/views/assistant/groupCreationModel';
 import { ConfirmDialog } from '@/components/NewUI/shared/ConfirmDialog';
+import { PromptOptimizerButton } from '@/components/NewUI/shared/PromptOptimizerButton';
+import { useStableFeatureFlags } from '@/components/NewUI/shared/useStableFeatureFlags';
 import { checkSlugSystemTerms, cleanSlug, validateSlug } from '@/components/NewUI/views/assistant/assistantPathRules';
 import { buildThinkingFields, readEnforcedEffort } from '@/components/NewUI/views/assistant/enforcedEffortModel';
 import { GroupAssistantSettingsPanel } from '@/components/NewUI/views/assistant/GroupAssistantSettingsPanel';
@@ -489,6 +491,8 @@ export const NewUIAssistantCreationModal: React.FC<NewUIAssistantCreationModalPr
         setLoadingMessage,
         getDefaultModel,
     } = useContext(HomeContext);
+    // PromptOptimizerButton reads the stable flags; the Instructions label row uses the same source.
+    const stableFeatureFlags = useStableFeatureFlags();
 
     const { data: session } = useSession();
     const userIdentifier = getUserIdentifier(session?.user);
@@ -2477,9 +2481,23 @@ export const NewUIAssistantCreationModal: React.FC<NewUIAssistantCreationModalPr
 
                 {/* Instructions / System Prompt */}
                 <div style={fieldGroupStyle}>
-                    <label htmlFor="ast-creation-instructions" style={labelStyle}>
-                        Instructions / System Prompt
-                    </label>
+                    {/* Same gate as the button, so with the flag off the label is exactly as without the optimizer */}
+                    {stableFeatureFlags.promptOptimizer ? (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                            <label htmlFor="ast-creation-instructions" style={{ ...labelStyle, marginBottom: 0 }}>
+                                Instructions / System Prompt
+                            </label>
+                            <PromptOptimizerButton
+                                mode="assistantInstructions"
+                                value={instructions}
+                                onChange={setInstructions}
+                            />
+                        </div>
+                    ) : (
+                        <label htmlFor="ast-creation-instructions" style={labelStyle}>
+                            Instructions / System Prompt
+                        </label>
+                    )}
                     <textarea
                         id="ast-creation-instructions"
                         value={instructions}
