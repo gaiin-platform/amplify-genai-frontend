@@ -39,6 +39,79 @@ export function nonJsonErrorMessage(status: number): string {
     return `The server returned an unexpected response (${status}). Please try again in a minute.`;
 }
 
+export type ChatBodyStart =
+    | {kind: 'stream'}
+    | {kind: 'wait'}
+    | {kind: 'error', error: string};
+
+// When the backend fails after its response stream has opened, it writes a single JSON object such as
+// {"error":"..."} into a response whose status is already 200. An event stream line starts with a field
+// name or a colon, never with "{", so the first non-whitespace character tells the two apart. `text` is
+// what has arrived so far and `complete` says whether that is the whole body. Only a complete body that
+// parses to an object with an error field counts as an error; anything else is treated as a stream.
+export function classifyChatBodyStart(text: string, complete: boolean): ChatBodyStart {
+    const trimmed = text.trimStart();
+    if (trimmed === '') return complete ? {kind: 'stream'} : {kind: 'wait'};
+    if (trimmed[0] !== '{') return {kind: 'stream'};
+    if (!complete) return {kind: 'wait'};
+
+    const parsed = parseErrorBody(text);
+    if (!parsed?.error) return {kind: 'stream'};
+    const error = typeof parsed.error === 'string' ? parsed.error : JSON.stringify(parsed.error);
+    return {kind: 'error', error};
+}
+
+// Bodies longer than this that start with "{" are passed on as a stream without waiting for the end.
+const MAX_JSON_ERROR_PEEK = 64 * 1024;
+
+// Reads the start of a 200 body until classifyChatBodyStart decides. Returns the backend's error text,
+// or a stream that yields every chunk read so far followed by the rest of the original body.
+async function peekChatBody(body: ReadableStream<Uint8Array>): Promise<{error: string} | {body: ReadableStream<Uint8Array>}> {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    const chunks: Uint8Array[] = [];
+    let text = '';
+
+    try {
+        while (text.length <= MAX_JSON_ERROR_PEEK) {
+            const {value, done} = await reader.read();
+            if (!done) {
+                chunks.push(value);
+                text += decoder.decode(value, {stream: true});
+            } else {
+                text += decoder.decode();
+            }
+            const start = classifyChatBodyStart(text, done);
+            if (start.kind === 'error') return {error: start.error};
+            if (start.kind === 'stream' || done) break;
+        }
+    } catch {
+        // A failed read rejects again from the replay stream below, where the stream consumer handles it.
+    }
+
+    let next = 0;
+    return {
+        body: new ReadableStream<Uint8Array>({
+            async pull(controller) {
+                if (next < chunks.length) {
+                    controller.enqueue(chunks[next++]);
+                    return;
+                }
+                try {
+                    const {value, done} = await reader.read();
+                    if (done) controller.close();
+                    else controller.enqueue(value);
+                } catch (e) {
+                    controller.error(e);
+                }
+            },
+            cancel(reason) {
+                return reader.cancel(reason);
+            },
+        }),
+    };
+}
+
 // `endpoint` is an optional override (e.g. an assistant-defined uri); the proxy
 // validates it against its allowlist. Pass the default chat endpoint or null to
 // use the server-configured CHAT_ENDPOINT.
@@ -127,6 +200,21 @@ export async function sendChatRequestWithDocuments(endpoint: string | null, chat
             }
         });
     }
+
+    const peeked = res.body ? await peekChatBody(res.body) : {body: res.body};
+    if ('error' in peeked) {
+        // The backend's real status is lost once it has sent 200. Callers that check response.ok show the
+        // body text and only fall back to the status when the body is empty, so 500 marks a generic server
+        // error without the rate-limit (429) or unavailable (503) meanings some callers attach to other codes.
+        return new Response(peeked.error, {
+            status: 500,
+            statusText: 'Internal Server Error',
+            headers: {
+                'Content-Type': 'text/plain'
+            }
+        });
+    }
+    const body = peeked.body;
 
     let nameDone = false;
     let first = true;
@@ -276,7 +364,7 @@ export async function sendChatRequestWithDocuments(endpoint: string | null, chat
 
             const parser = createParser(onParse);
             // @ts-ignore
-            const reader = res.body.getReader();
+            const reader = body.getReader();
             const decoder = new TextDecoder();
 
             let streamError = false;
