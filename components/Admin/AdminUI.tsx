@@ -12,7 +12,7 @@ import { ActiveTabs } from "../ReusableComponents/ActiveTabs";
 import { OpDef } from "@/types/op";
 import { AMPLIFY_ASSISTANTS_GROUP_NAME } from "@/utils/app/amplifyAssistants";
 import { noRateLimit, normalizeRateLimits, RateLimit, RateLimits } from "@/types/rateLimit";
-import { adminTabHasChanges} from "@/utils/app/admin";
+import { adminConfigLabel, adminTabHasChanges, CONNECTORS_LABEL } from "@/utils/app/admin";
 import { OpenAIEndpointsTab } from "./AdminComponents/OpenAIEndpoints";
 import { FeatureFlagsTab } from "./AdminComponents/FeatureFlags";
 import { emptySupportedModel, SupportedModelsTab } from "./AdminComponents/SupportedModels";
@@ -657,7 +657,7 @@ export const AdminUI: FC<Props> = ({ open, onClose }) => {
                 });
                 
                 if (unsucessful.length > 0) {
-                    const errorMsg = `The following configurations were unable to be saved: \n${unsucessful.join(', ')}`;
+                    const errorMsg = `The following configurations were unable to be saved: \n${unsucessful.map(adminConfigLabel).join(', ')}`;
                     alert(errorMsg);
                     
                     // Additional admin-specific error display
@@ -714,7 +714,8 @@ export const AdminUI: FC<Props> = ({ open, onClose }) => {
     const admin_text = 'rounded-r border border-neutral-500 px-4 py-1 dark:bg-[#40414F] bg-gray-200 dark:text-neutral-100 text-neutral-900 shadow focus:outline-none dark:border-neutral-800 dark:border-opacity-50'
 
     const tabTitle = (tab: AdminTab) => {
-        return  `${tab}${adminTabHasChanges(Array.from(unsavedConfigs), tab) ? " * " : ""}`;
+        const label = tab === 'Integrations' ? CONNECTORS_LABEL : tab;
+        return  `${label}${adminTabHasChanges(Array.from(unsavedConfigs), tab) ? " * " : ""}`;
     }
         
     if (!open) return <></>;
@@ -990,7 +991,7 @@ export const AdminUI: FC<Props> = ({ open, onClose }) => {
 
             ///////////////////////////////////////////////////////////////////////////////
   
-            // Integrations Tab - only included if integrations are deployed or webSearch is enabled
+            // Connectors Tab - only included if integrations are deployed or webSearch is enabled
             ...(integrations || featureFlags.webSearch || features.webSearch?.enabled ?
                 [
                 {label: tabTitle("Integrations"),
