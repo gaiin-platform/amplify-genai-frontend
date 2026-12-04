@@ -1949,11 +1949,9 @@ const Home = ({
                                     )}
                                 </div>
 
-                                {/* "Use this prompt template" popup. Mounted here, as a
-                                    sibling of the settings modal rather than inside it, so
-                                    the launcher (Settings → Prompt Templates) can close
-                                    itself without unmounting the popup. Renders nothing
-                                    until the amplifyUsePromptTemplate event fires. */}
+                                {/* Keep the prompt template host in the Home shell so the
+                                    popup opened by amplifyUsePromptTemplate survives when
+                                    Settings closes. */}
                                 <PromptTemplateDialogHost />
                                 {/* Layered Assistant Builder — listens for openLayeredBuilderTrigger.
                                     The event's only classic-UI listener is UserMenu, which is not
