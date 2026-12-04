@@ -111,6 +111,9 @@
   },
   "overrides": {
     "refractor": "3.6.0",
+    "eslint": {
+      "cross-spawn": "7.1.0"
+    },
     "next": {
       "postcss": "^8.5.23"
     },
