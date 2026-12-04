@@ -8,7 +8,7 @@
  * Tabs (as left-rail nav items):
  *   Configurations | Supported Models | Application Variables | OpenAI Endpoints
  *   Feature Flags  | Feature Data     | Ops | Embeddings
- *   Integrations (conditional) | Critical Errors (conditional)
+ *   Connectors (conditional) | Critical Errors (conditional)
  *
  * Entry points (same as before, now opens this modal instead of AdminUI):
  *   - NewSettingsModal "Admin Panel" nav item
@@ -52,7 +52,7 @@ import {
 } from '@/services/adminService';
 import { checkActiveIntegrations } from '@/services/oauthIntegrationsService';
 
-import { adminTabHasChanges } from '@/utils/app/admin';
+import { adminConfigLabel, adminTabHasChanges, CONNECTORS_LABEL } from '@/utils/app/admin';
 import { AMPLIFY_ASSISTANTS_GROUP_NAME } from '@/utils/app/amplifyAssistants';
 
 import {
@@ -361,7 +361,7 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
       ? [
           {
             id: 'Integrations' as AdminTab,
-            label: 'Integrations',
+            label: CONNECTORS_LABEL,
             Icon: IconNetwork,
           },
         ]
@@ -1014,7 +1014,7 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
           const failed = Array.from(unsavedConfigs).filter(
             (k) => !(k in result.data) || !result.data[k].success,
           );
-          if (failed.length > 0) alert(`Failed to save: ${failed.join(', ')}`);
+          if (failed.length > 0) alert(`Failed to save: ${failed.map(adminConfigLabel).join(', ')}`);
         } else {
           alert(
             'Unable to save configurations at this time. Please try again.',
