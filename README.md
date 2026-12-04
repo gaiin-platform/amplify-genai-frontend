@@ -125,9 +125,13 @@ OpenAI                                                                          
 | GOOGLE_API_KEY                    |                                | See [Custom Search JSON API documentation][GCSE]                                                                                          |
 | GOOGLE_CSE_ID                     |                                | See [Custom Search JSON API documentation][GCSE]                                                                                          |
 
-## Contact
+## Contributing and Support
 
-For help with your deployment, contact your administrator or use the support email configured in Amplify. Report reproducible project bugs through this repository's issue tracker.
+- **Questions and ideas:** use the [org Discussions](https://github.com/orgs/gaiin-platform/discussions) (see [where to post what](https://github.com/orgs/gaiin-platform/discussions/41)).
+- **Bugs and concrete feature requests for the UI:** open an [issue](https://github.com/gaiin-platform/amplify-genai-frontend/issues) in this repository.
+- **Contributing code:** read the [contributing guide](https://github.com/gaiin-platform/.github/blob/main/CONTRIBUTING.md). Pull requests target `dev`.
+- **Security vulnerabilities:** do not post publicly; see the [security policy](https://github.com/gaiin-platform/.github/blob/main/SECURITY.md).
+- **Anything else:** email amplify@vanderbilt.edu.
 
 Copyright (c) 2024-2025 Vanderbilt University
 Authors: Jules White, Allen Karns, Karely Rodriguez, Max Moundas
