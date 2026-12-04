@@ -41,6 +41,7 @@ import { NewUISelectionReplyLayer } from './NewUISelectionReplyLayer';
 import { NewUISourcesLayer } from './NewUISourcesLayer';
 import { NewUIToolStepsLayer } from './NewUIToolStepsLayer';
 import { NewUIStatusExitLayer, isInStatusGhost } from './NewUIStatusExitLayer';
+import { observeSubtreePerFrame } from './domObserverUtils';
 import { ChatStatusIndicator } from './ChatStatusIndicator';
 import { NewUITruncationNoticeLayer } from './NewUITruncationNoticeLayer';
 import { ArtifactPanelLayer } from './ArtifactPanelLayer';
@@ -1493,11 +1494,13 @@ const ConversationViewShellInner: React.FC<ConversationViewShellProps> = ({
   // We use aria-live="polite" so screen-reader users hear updates without
   // interrupting what they're currently reading.
   useEffect(() => {
-    let observer: MutationObserver | null = null;
+    let stopObserving: (() => void) | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const applyAriaLive = () => {
-      const containers = document.querySelectorAll<HTMLElement>(
+    // Scoped to .chatcontainer: PromptStatus renders inside ChatMessage, so every
+    // card this selector targets lives inside the transcript scroller.
+    const applyAriaLive = (root: ParentNode) => {
+      const containers = root.querySelectorAll<HTMLElement>(
         '[data-new-ui="true"] .rounded-xl.shadow-lg',
       );
       containers.forEach((el) => {
@@ -1514,15 +1517,15 @@ const ConversationViewShellInner: React.FC<ConversationViewShellProps> = ({
         retryTimer = setTimeout(startObserving, 300);
         return;
       }
-      applyAriaLive();
-      observer = new MutationObserver(applyAriaLive);
-      observer.observe(chatContainer, { childList: true, subtree: true });
+      applyAriaLive(chatContainer);
+      // At most one pass per animation frame, however many batches a streamed token produces.
+      stopObserving = observeSubtreePerFrame(chatContainer, () => applyAriaLive(chatContainer));
     };
 
     startObserving();
     return () => {
       if (retryTimer) clearTimeout(retryTimer);
-      observer?.disconnect();
+      stopObserving?.();
     };
   }, []);
 
@@ -1545,14 +1548,18 @@ const ConversationViewShellInner: React.FC<ConversationViewShellProps> = ({
   //   - cleanup: when .rounded-xl.shadow-lg disappears (PromptStatus unmounts)
   //   - idempotent: skips if span already present inside .mt-0.ml-3
   useEffect(() => {
-    let observer: MutationObserver | null = null;
+    let stopObserving: (() => void) | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
     const LOADING_TEXT_CLASS = 'new-ui-loading-text';
 
+    // The passes below take the .chatcontainer element as `root`: PromptStatus,
+    // the spans injected into it and the exit layer's leaving copies all live
+    // inside the transcript scroller.
+
     /** Inject the span into any .mt-0.ml-3 row that doesn't yet have one. */
-    const injectLoadingText = () => {
-      const rows = document.querySelectorAll<HTMLElement>(
+    const injectLoadingText = (root: ParentNode) => {
+      const rows = root.querySelectorAll<HTMLElement>(
         '[data-new-ui="true"] .rounded-xl.shadow-lg .mt-0.ml-3',
       );
       rows.forEach((row) => {
@@ -1572,10 +1579,10 @@ const ConversationViewShellInner: React.FC<ConversationViewShellProps> = ({
 
     /**
      * Remove spans whose PromptStatus ancestor is no longer in the DOM.
-     * Runs after every mutation so orphaned spans are cleaned up promptly.
+     * Runs on the frame after any mutation so orphaned spans are cleaned up promptly.
      */
-    const cleanupOrphanedText = () => {
-      document
+    const cleanupOrphanedText = (root: ParentNode) => {
+      root
         .querySelectorAll<HTMLElement>(`.${LOADING_TEXT_CLASS}`)
         .forEach((el) => {
           if (isInStatusGhost(el)) return; // a leaving copy removes itself
@@ -1586,9 +1593,9 @@ const ConversationViewShellInner: React.FC<ConversationViewShellProps> = ({
     };
 
     /** Mirror the injected spans into state so each can host a portal. No-op when unchanged. */
-    const syncHosts = () => {
+    const syncHosts = (root: ParentNode) => {
       const next = Array.from(
-        document.querySelectorAll<HTMLElement>(`.${LOADING_TEXT_CLASS}`),
+        root.querySelectorAll<HTMLElement>(`.${LOADING_TEXT_CLASS}`),
       ).filter((el) => !isInStatusGhost(el));
       setLoadingHosts((prev) =>
         prev.length === next.length && prev.every((h, i) => h === next[i]) ? prev : next,
@@ -1602,21 +1609,23 @@ const ConversationViewShellInner: React.FC<ConversationViewShellProps> = ({
         return;
       }
       // Inject immediately in case PromptStatus is already mounted
-      injectLoadingText();
-      syncHosts();
-      observer = new MutationObserver(() => {
-        injectLoadingText();
-        cleanupOrphanedText();
-        syncHosts();
+      injectLoadingText(chatContainer);
+      syncHosts(chatContainer);
+      // At most one pass per animation frame. The pass's own inserts and removals
+      // re-trigger the observer, which only schedules the next frame; that pass
+      // finds nothing left to do, so the chain ends.
+      stopObserving = observeSubtreePerFrame(chatContainer, () => {
+        injectLoadingText(chatContainer);
+        cleanupOrphanedText(chatContainer);
+        syncHosts(chatContainer);
       });
-      observer.observe(chatContainer, { childList: true, subtree: true });
     };
 
     startObserving();
 
     return () => {
       if (retryTimer) clearTimeout(retryTimer);
-      observer?.disconnect();
+      stopObserving?.();
       // Clean up all loading text spans on unmount
       document
         .querySelectorAll<HTMLElement>(`.${LOADING_TEXT_CLASS}`)
