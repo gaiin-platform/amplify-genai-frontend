@@ -19,15 +19,26 @@
  *
  * Props mirror PromptModal exactly so PromptTemplatesSection can swap them 1:1.
  *
+ * AI builder (flag `aiFormBuilder`): a "Build with AI" chat column beside the form
+ * on create and edit — open by default on create, closed on edit. Hidden in
+ * "Use Template" mode (the user is filling variables, not designing the template).
+ * The chat writes through the same setters as the inputs (`handleContentChange`
+ * keeps the variable options in sync). Variable syntax helpers: promptVariableSyntax.ts.
+ *
  * Location: components/NewUI/views/NewUIPromptCreationModal.tsx
  */
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { IconVariable, IconInfoCircle } from '@tabler/icons-react';
+import React, { useState, useRef, useCallback, useMemo } from 'react';
+import { IconVariable, IconInfoCircle, IconSparkles } from '@tabler/icons-react';
 import { Prompt } from '@/types/prompt';
 import { CreationModalShell } from '@/components/NewUI/shared/CreationModalShell';
 import { ToggleSwitch } from '@/components/NewUI/shared/ToggleSwitch';
-import { parsePromptVariables, parsePromptVariableValues, getType, getName } from '@/utils/app/prompts';
+import { useStableFeatureFlags } from '@/components/NewUI/shared/useStableFeatureFlags';
+import { FormCopilotPanel } from '@/components/NewUI/shared/formCopilot/FormCopilotPanel';
+import { useFormCopilot } from '@/components/NewUI/shared/formCopilot/useFormCopilot';
+import { useCopilotCloseGuard } from '@/components/NewUI/shared/formCopilot/useCopilotCloseGuard';
+import { VarOption, buildVarSyntax, replaceVarInContent, syncVarOptions } from './promptVariableSyntax';
+import { createPromptCopilotAdapter } from './promptCopilotAdapter';
 
 // ── Info tooltip for the Variables section heading ────────────────────────────
 
@@ -71,66 +82,6 @@ const VarInfoTooltip: React.FC = () => {
       )}
     </div>
   );
-};
-
-// ── Variable option state ─────────────────────────────────────────────────────
-
-interface VarOption {
-  /** Name portion — the part before `:` in the raw variable string. */
-  name: string;
-  type: 'text' | 'file';
-  optional: boolean;
-}
-
-/**
- * Build the canonical variable syntax string for a given option.
- */
-const buildVarSyntax = (name: string, type: 'text' | 'file', optional: boolean): string => {
-  if (type === 'text' && !optional) return `{{${name}}}`;
-  if (type === 'text' && optional) return `{{${name}:text(optional:true)}}`;
-  if (type === 'file' && !optional) return `{{${name}:file}}`;
-  return `{{${name}:file(optional:true)}}`;
-};
-
-/**
- * Replace every occurrence of a variable (by name) in content with new syntax.
- * Uses the same regex strategy as PromptModal.tsx#handleUpdateVariableOptionValues.
- */
-const replaceVarInContent = (content: string, varName: string, newSyntax: string): string => {
-  const escaped = varName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const search = new RegExp(`\\{\\{\\s*${escaped}\\s*(\\s*:\\s*(.*?)\\s*(\\(.*?\\))?)?\\s*\\}\\}`, 'g');
-  return content.replace(search, newSyntax);
-};
-
-/**
- * Sync variable option state with the current content:
- *   - Remove vars no longer in content
- *   - Keep type/optional for existing vars
- *   - Add new vars with type/optional parsed from their syntax
- */
-const syncVarOptions = (content: string, current: VarOption[]): VarOption[] => {
-  const currentMap = new Map(current.map((v) => [v.name, v]));
-  const rawVars = parsePromptVariables(content);
-  const seenNames = new Set<string>();
-  const result: VarOption[] = [];
-
-  for (const rawVar of rawVars) {
-    const name = getName(rawVar);
-    if (seenNames.has(name)) continue;
-    seenNames.add(name);
-
-    const existing = currentMap.get(name);
-    if (existing) {
-      result.push(existing);
-    } else {
-      const parsedType = getType(rawVar);
-      const type: 'text' | 'file' = parsedType === 'file' ? 'file' : 'text';
-      const opts = parsePromptVariableValues(rawVar);
-      result.push({ name, type, optional: !!opts.optional });
-    }
-  }
-
-  return result;
 };
 
 // ── Shared field styles ───────────────────────────────────────────────────────
@@ -291,18 +242,60 @@ export const NewUIPromptCreationModal: React.FC<NewUIPromptCreationModalProps> =
     onSave();
   };
 
-  // ── Title / labels ────────────────────────────────────────────────────
+  // ── AI builder ───────────────────────────────────────────────────────
   const isNewPrompt = !prompt.description && !prompt.content;
+  const featureFlags = useStableFeatureFlags();
+  const builderAllowed = featureFlags.aiFormBuilder === true && !onUse;
+  const [builderOpen, setBuilderOpen] = useState(isNewPrompt);
+
+  // Live values for the copilot without re-creating the adapter on every keystroke.
+  const valuesRef = useRef({ name, description, content });
+  valuesRef.current = { name, description, content };
+  const adapter = useMemo(() => createPromptCopilotAdapter({
+    mode: isNewPrompt ? 'create' : 'edit',
+    getValues: () => valuesRef.current,
+    setValues: (changes) => {
+      if (changes.name !== undefined) { setName(changes.name); if (changes.name.trim()) setNameError(''); valuesRef.current.name = changes.name; }
+      if (changes.description !== undefined) { setDescription(changes.description); valuesRef.current.description = changes.description; }
+      if (changes.content !== undefined) { handleContentChange(changes.content); valuesRef.current.content = changes.content; }
+    },
+  }), [isNewPrompt, handleContentChange]);
+  const copilot = useFormCopilot(adapter);
+  const closeGuard = useCopilotCloseGuard(copilot, builderAllowed);
+  const changedClass = (field: string) => (builderAllowed && copilot.recentlyChanged.has(field) ? 'form-copilot-changed' : undefined);
+
+  // ── Title / labels ────────────────────────────────────────────────────
   const shellTitle = onUse ? 'Use Template' : (isNewPrompt ? 'New Template' : 'Edit Template');
   const shellSaveLabel = onUse ? 'Use Template' : (isNewPrompt ? 'Create' : 'Save');
-  const shellOnSave = onUse ? handleUse : handleSave;
+  const shellOnSave = onUse ? handleUse : () => {
+    // Save validates the name; only clear the guard once it actually saved.
+    if (!name.trim()) { handleSave(); return; }
+    copilot.markSaved();
+    handleSave();
+  };
 
   return (
+    <>
     <CreationModalShell
       title={shellTitle}
       onClose={onCancel}
       onSave={shellOnSave}
       saveLabel={shellSaveLabel}
+      escapeGuard={builderAllowed ? closeGuard.escapeGuard : undefined}
+      onBeforeClose={builderAllowed ? closeGuard.onBeforeClose : undefined}
+      headerActions={builderAllowed && !builderOpen ? (
+        <button
+          type="button"
+          onClick={() => setBuilderOpen(true)}
+          className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[--accent]"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px', borderRadius: 8, border: '1px solid var(--border-subtle)', background: 'transparent', color: 'var(--text-primary)', fontSize: 13, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit' }}
+        >
+          <IconSparkles size={15} style={{ color: 'var(--accent)' }} aria-hidden="true" /> Build with AI
+        </button>
+      ) : undefined}
+      sidePanel={builderAllowed && builderOpen ? (
+        <FormCopilotPanel adapter={adapter} copilot={copilot} onClose={() => setBuilderOpen(false)} />
+      ) : undefined}
     >
       {/* ── Name ─────────────────────────────────────────────────────── */}
       <div style={fieldGroupStyle}>
@@ -311,6 +304,7 @@ export const NewUIPromptCreationModal: React.FC<NewUIPromptCreationModalProps> =
         </label>
         <input
           id="pt-creation-name"
+          className={changedClass('name')}
           type="text"
           value={name}
           onChange={(e) => {
@@ -342,6 +336,7 @@ export const NewUIPromptCreationModal: React.FC<NewUIPromptCreationModalProps> =
         </label>
         <textarea
           id="pt-creation-description"
+          className={changedClass('description')}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="What does this template do?"
@@ -410,6 +405,7 @@ export const NewUIPromptCreationModal: React.FC<NewUIPromptCreationModalProps> =
 
         <textarea
           id="pt-creation-content"
+          className={changedClass('content')}
           ref={contentRef}
           value={content}
           onChange={(e) => handleContentChange(e.target.value)}
@@ -556,6 +552,8 @@ export const NewUIPromptCreationModal: React.FC<NewUIPromptCreationModalProps> =
         </div>
       )}
     </CreationModalShell>
+    {closeGuard.dialog}
+    </>
   );
 };
 

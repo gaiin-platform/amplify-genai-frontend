@@ -146,7 +146,8 @@ In **Admin panel → Deployment**, scroll down to **Automatic Ordinary-Chat Rout
 ### `shared/`
 | File | Purpose |
 |------|---------|
-| `CreationModalShell.tsx` | Single-column creation modal shell (1100px × min(820px,90dvh)) |
+| `CreationModalShell.tsx` | Creation modal shell (1100px × min(820px,90dvh)). Optional AI-builder props: `sidePanel` (body becomes [panel 380px \| form], panel widens to `min(1480px, 100vw − 32px)`, stacks below 900px), `headerActions`, `escapeGuard` (return true to consume Escape without closing), `onBeforeClose` (every close path — backdrop, Escape, ×, Cancel — goes through it; return/resolve false to stay open). Without them it renders as before |
+| `formCopilot/` | AI builder chat beside a create/edit form (flag `aiFormBuilder`). Not a normal chat: never touches the selected conversation or HomeContext streaming state. `formCopilotTypes.ts` (adapter contract), `formCopilotStream.ts` (reply parser: prose + one ```` ```amplify-patch ```` block, short fields as JSON, long text in `<<field:NAME>>…<</field>>`; own tolerant JSON parser — **do not use `parsePartialJson`**, it hangs on `null` and doesn't decode escapes), `formCopilotPrompt.ts` (system prompt; snapshot on the latest user message only; earlier patches compacted), `formCopilotProvenance.ts` (value-based user-edit detection, Undo/rollback plans), `useFormCopilot.ts` (stream + throttled writes every 120 ms, `maxTokens` 16 000, model `BUILDER_MODEL`), `FormCopilotPanel.tsx` (chat column), `useCopilotCloseGuard.tsx` (Escape stops a reply; unsaved AI changes ask before close). One adapter per surface, e.g. `views/promptCopilotAdapter.ts`. No React in the `.ts` model files |
 | `ConfirmDialog.tsx` | Portalled confirmation modal; `variant='danger'/'warning'/'neutral'` |
 | `FormControls.tsx` | The standard `TextControl` / `TextAreaControl` / `SelectControl` (real chevron) / `CheckboxControl` + `FieldError`: 36px, `--border-subtle`, focus ring, `aria-invalid` |
 | `OneTimeSecretReveal.tsx` | The one place a shown-once secret (new / rotated API key) is displayed: calm warning callout, read-only monospace field, labelled Copy ("Copied ✓" + `aria-live`), Done. `useOneTimeSecret()` holds the value and the "Have you saved this key?" rule (`guard(action)`); copying counts as saving. Never log or persist the value |
@@ -310,7 +311,9 @@ In **Admin panel → Deployment**, scroll down to **Automatic Ordinary-Chat Rout
 |------|---------|
 | `NewAssistantsView.tsx` | Assistants gallery: My / Shared with Me / Teams / Layered / feature-gated Amplify Helper tabs. An `InfoTooltip` (i) at the right end of the tab bar explains the kinds of assistants (`ASSISTANT_TYPES_INFO`) |
 | `NewUIAssistantCreationModal.tsx` | Unified assistant creation form (access type + fields inline) |
-| `NewUIPromptCreationModal.tsx` | Prompt template creation modal |
+| `NewUIPromptCreationModal.tsx` | Prompt template creation/edit modal. With `aiFormBuilder`: "Build with AI" chat column (open on create, closed on edit; hidden in "Use Template") |
+| `promptVariableSyntax.ts` | `{{variable}}` syntax helpers moved out of the prompt modal: `buildVarSyntax`, `replaceVarInContent`, `syncVarOptions`, `findVariableProblems`. No React |
+| `promptCopilotAdapter.ts` | AI builder adapter for prompt templates: fields name/description/content, strict per-field zod validation (unknown keys rejected; placeholders checked on the final value). No React |
 | `ChatsListView.tsx` | Chats & Tasks full-pane list with search |
 | `NewLibraryView.tsx` | Data sources library: list rows, upload, batch delete. Artifacts tab rows (`ArtifactLibraryRow`) rename inline — applies to every version, and the source chat's copy is updated to match. Listed **newest first** with a date/time column; the server's `createdAt` is date-only, so the time comes from the backend's `savedAt` stamp (older artifacts show the date alone and always sort below timestamped ones, with undated records last; `artifactLibraryModel.artifactCreated` / `sortArtifactLibraryItemsNewestFirst`) |
 | `LibraryView.tsx` | Thin wrapper for NewLibraryView |

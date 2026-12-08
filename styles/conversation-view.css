@@ -6254,3 +6254,60 @@ div.nui-result-line.nui-result-plain {
 [data-new-ui="true"] .chatcontainer iframe#Generated_PDF {
   display: none !important;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════════
+   CreationModalShell — AI builder split layout (sidePanel prop)
+   [AI chat 380px | form]; stacks (chat on top, 320px) below 900px.
+   Used by: CreationModalShell.tsx, NewScheduledTasksView.tsx (editor pane).
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+.new-ui-creation-modal-split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.new-ui-creation-modal-side {
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 900px) {
+  .new-ui-creation-modal-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 320px minmax(0, 1fr);
+  }
+  .new-ui-creation-modal-side {
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+}
+
+/* Field the AI just changed: a soft accent ring that fades out. */
+.form-copilot-changed {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent) !important;
+  border-color: var(--accent) !important;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .form-copilot-changed {
+    transition: box-shadow 600ms ease, border-color 600ms ease;
+  }
+}
+
+/* Markdown inside AI builder bubbles — compact spacing. */
+.form-copilot-md > :first-child { margin-top: 0; }
+.form-copilot-md > :last-child { margin-bottom: 0; }
+.form-copilot-md p,
+.form-copilot-md ul,
+.form-copilot-md ol { margin: 0 0 6px; }
+.form-copilot-md ul,
+.form-copilot-md ol { padding-left: 18px; }
+.form-copilot-md ul { list-style: disc; }
+.form-copilot-md ol { list-style: decimal; }
+.form-copilot-md code { font-size: 12px; padding: 0 3px; border-radius: 4px; background: var(--bg-app); }
