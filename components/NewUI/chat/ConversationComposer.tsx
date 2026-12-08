@@ -79,6 +79,7 @@ import {
   composerCardMinHeight,
 } from '@/components/NewUI/shared/composerLayout';
 import { useStableFeatureFlags } from '@/components/NewUI/shared/useStableFeatureFlags';
+import { useChatActionSendGate } from '@/components/NewUI/shared/useChatActionSendGate';
 import {
   type EffortLevel,
   ModelPicker,
@@ -253,6 +254,8 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
   const [selectedActions, setSelectedActions] = useState<SelectedAction[]>(() =>
     getConversationConnectorActions(selectedConversation),
   );
+  const [actionsDialog, setActionsDialog] = useState<'browse' | 'configure' | null>(null);
+  useEffect(() => { setActionsDialog(null); }, [selectedConversation?.id]);
   const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>(
     () => getConversationSkillSelection(selectedConversation).skillIds,
   );
@@ -619,7 +622,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
   //   A) attachedDocs have ready S3 keys → call useSendService directly with docs
   //   B) no docs with keys → inject text + click #sendMessage (existing path)
   //
-  const handleSend = useCallback((): boolean => {
+  const sendWithActions = useCallback((selectedActions: SelectedAction[]): boolean => {
     // Read text from the RichComposer before clearing
     const msgText = richComposerRef.current?.getValue() ?? '';
     const hasText = msgText.trim().length > 0;
@@ -857,7 +860,6 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
     activeAssistant,
     selectedModelId,
     availableModels,
-    selectedActions,
     savedContext,
     featureFlags,
     handleUpdateConversation,
@@ -865,6 +867,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
     selectedEffort,
     track,
   ]);
+  const handleSend = useChatActionSendGate(selectedActions, selectedConversation?.id, () => richComposerRef.current?.getValue(), sendWithActions);
 
   // ── Stop generation ───────────────────────────────────────────────────────
   const handleStop = () => {
@@ -1426,6 +1429,8 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
                 onAddIntegrationFile={(file) => attachFiles([file])}
                 selectedActions={selectedActions}
                 onActionsChange={updateSelectedActions}
+                actionsDialog={actionsDialog}
+                onActionsDialogChange={setActionsDialog}
                 selectedSkillIds={selectedSkillIds}
                 onSkillIdsChange={updateSelectedSkillIds}
                 selectedWorkflow={selectedWorkflow}
@@ -1441,6 +1446,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
                   onRemoveAssistant={detachAssistant}
                   selectedActions={selectedActions}
                   onRemoveActions={() => updateSelectedActions([])}
+                  onConfigureActions={() => setActionsDialog('configure')}
                   selectedSkillIds={selectedSkillIds}
                   onRemoveSkills={() => updateSelectedSkillIds([])}
                   selectedWorkflow={selectedWorkflow}
@@ -1493,7 +1499,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
                         !messageIsStreaming && canSend ? 'auto' : 'none',
                       cursor: 'pointer',
                     }}
-                    onClick={handleSend}
+                    onClick={() => handleSend()}
                     title={savedContextBlock || 'Send (Enter)'}
                     aria-label="Send message"
                   >

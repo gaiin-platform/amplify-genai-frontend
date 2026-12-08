@@ -35,6 +35,8 @@ import {
   IconFileDescription,
   IconLoader2,
   IconRefresh,
+  IconSettings,
+  IconBolt,
 } from '@tabler/icons-react';
 import {
   autoUpdate,
@@ -67,7 +69,10 @@ import {
 import { getOpsForUser } from '@/services/opsService';
 import { filterSupportedIntegrationOps } from '@/utils/app/ops';
 import { isCompositeAvailable, resolveOps } from '@/components/NewUI/views/assistant/toolSelectionModel';
-import type { OpDef } from '@/types/op';
+import type { OpBindings, OpDef } from '@/types/op';
+import { hasConfigurableParameters } from '../views/assistant/toolSelectionModel';
+import { ChatActionsDialog } from './ChatActionsDialog';
+import { opToConfiguredTool } from './conversationConnectorActions';
 import {
   InfoCardItalic,
   InfoCardMeta,
@@ -180,7 +185,7 @@ export interface SelectedAction {
   /** Human-readable composite function name (e.g. "Send Email") */
   name: string;
   /** Resolved configuredTools entries — one per op in the composite function. */
-  ops: Array<{ name: string; operation: any }>;
+  ops: Array<{ name: string; operation: any; parameters?: OpBindings; customName?: string; customDescription?: string }>;
 }
 
 export interface AttachMenuProps {
@@ -216,6 +221,8 @@ export interface AttachMenuProps {
    * Receives the full updated list (caller may replace state directly).
    */
   onActionsChange?: (actions: SelectedAction[]) => void;
+  actionsDialog?: 'browse' | 'configure' | null;
+  onActionsDialogChange?: (mode: 'browse' | 'configure' | null) => void;
   selectedSkillIds?: string[];
   onSkillIdsChange?: (skillIds: string[]) => void;
   /** Workflow attached to this chat. The "Add workflow" row only exists when the caller can store one. */
@@ -597,21 +604,6 @@ const ConnectorFilePicker: React.FC<{
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Build a configuredTools entry from one op — same shape as ChatInput.addedActions */
-const opToConfiguredTool = (op: OpDef) => ({
-  name: op.name,
-  operation: {
-    tool_name: op.name,
-    name: op.name,
-    description: op.description,
-    id: op.name,
-    type: op.type ?? '',
-    parameters: op.parameters,
-    tags: op.tags ?? [],
-    bindings: op.bindings,
-    method: op.method,
-  },
-});
-
 const ConnectorActionsPanel: React.FC<{
   integration: IntegrationConnection;
   selectedActions: SelectedAction[];
@@ -1462,13 +1454,14 @@ export const AttachMenuChips: React.FC<{
   onRemoveAssistant?: () => void;
   selectedActions?: SelectedAction[];
   onRemoveActions?: () => void;
+  onConfigureActions?: () => void;
   selectedSkillIds?: string[];
   onRemoveSkills?: () => void;
   selectedWorkflow?: ConversationWorkflow | null;
   onRemoveWorkflow?: () => void;
   savedContext?: SavedChatContextControls;
   savedContextReadOnly?: boolean;
-}> = ({ assistantName, onRemoveAssistant, selectedActions, onRemoveActions, selectedSkillIds, onRemoveSkills, selectedWorkflow, onRemoveWorkflow, savedContext, savedContextReadOnly }) => {
+}> = ({ assistantName, onRemoveAssistant, selectedActions, onRemoveActions, onConfigureActions, selectedSkillIds, onRemoveSkills, selectedWorkflow, onRemoveWorkflow, savedContext, savedContextReadOnly }) => {
   const chips: React.ReactNode[] = [];
 
   if (assistantName && onRemoveAssistant) {
@@ -1545,6 +1538,18 @@ export const AttachMenuChips: React.FC<{
             ? selectedActions[0].name
             : `${selectedActions.length} actions`}
         </span>
+        {onConfigureActions && selectedActions.some((action) => action.ops.some((op) =>
+          hasConfigurableParameters(op.operation?.parameters) || Object.keys(op.parameters ?? {}).length > 0)) && (
+          <button
+            type="button"
+            aria-label="Configure actions"
+            title="Configure actions"
+            className="flex h-full w-[24px] items-center justify-center rounded-[6px] text-[--text-muted] hover:text-[--text-primary]"
+            onClick={onConfigureActions}
+          >
+            <IconSettings size={14} />
+          </button>
+        )}
         <button
           type="button"
           onClick={onRemoveActions}
@@ -1616,6 +1621,8 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
   onAddIntegrationFile,
   selectedActions = [],
   onActionsChange,
+  actionsDialog,
+  onActionsDialogChange,
   selectedSkillIds = [],
   onSkillIdsChange,
   selectedWorkflow = null,
@@ -1748,6 +1755,7 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
   const showSkills = !!featureFlags.skills && Boolean(chatEndpoint) && Boolean(onSkillIdsChange);
   // Backend routing owns optional chat tools; only explicit connectors remain here.
   const showConnectors = featureFlags.integrations;
+  const showActions = Boolean(featureFlags.actionSets && onActionsChange && onActionsDialogChange);
   // Workflows: only for people who have some. The list is the user's own templates, loaded once and cached.
   const { templates: workflowTemplates, refresh: refreshWorkflows } = useChatWorkflowTemplates(!!featureFlags.assistantWorkflows && Boolean(onWorkflowChange));
   const showWorkflows = !!featureFlags.assistantWorkflows && Boolean(onWorkflowChange) && (workflowTemplates?.length ?? 0) > 0;
@@ -1756,7 +1764,7 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
   });
   const showArtifacts = !!savedContext && featureFlags.artifacts === true && isDeploymentFeatureAvailable(featureFlags, 'artifacts');
   const hasGroup1 = showFiles || showLibrary || showAssistant || showSkills || !!savedContext;
-  const hasGroup2 = showConnectors || showWorkflows;
+  const hasGroup2 = showConnectors || showWorkflows || showActions;
 
   // A workflow can't coexist with an assistant's own workflow/actions (the classic input blocks it too).
   // If such an assistant is picked after a workflow is attached, drop the workflow. Connector actions are
@@ -1972,6 +1980,21 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
       </div>
 
       {/* ── Primary panel ── */}
+      {(showActions || actionsDialog === 'configure') && actionsDialog && onActionsChange && (
+        <ChatActionsDialog
+          selectedActions={selectedActions}
+          onActionsChange={onActionsChange}
+          onClose={() => {
+            onActionsDialogChange?.(null);
+            if (actionsDialog === 'browse') {
+              const trigger = refs.reference.current;
+              if (trigger instanceof HTMLElement) requestAnimationFrame(() => trigger.focus());
+            }
+          }}
+          configureSelected={actionsDialog === 'configure'}
+          allowActionSets={Boolean(featureFlags.actionSets)}
+        />
+      )}
       {primaryOpen && (
         <FloatingPortal>
           <div
@@ -2062,6 +2085,17 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
             {/* Explicit connectors remain available; tool modes are backend-routed. */}
             {hasGroup2 && (
               <>
+                {showActions && (
+                  <ActionRow
+                    icon={<IconBolt size={18} />}
+                    label="Actions"
+                    onClick={() => {
+                      setPrimaryOpen(false);
+                      setSubmenu(null);
+                      onActionsDialogChange?.('browse');
+                    }}
+                  />
+                )}
                 {showConnectors && (
                   <SubmenuRowEl
                     ref={connectorsRowRef}

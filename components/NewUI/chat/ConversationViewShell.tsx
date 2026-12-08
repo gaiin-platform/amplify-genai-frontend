@@ -67,6 +67,8 @@ import {
 } from '@/components/NewUI/shared/assistantConfiguredTools';
 import type { SelectedAction } from '@/components/NewUI/shared/AttachMenu';
 import { getAttachedArtifacts } from '@/components/NewUI/shared/savedChatContext';
+import toast from 'react-hot-toast';
+import { CONVERSATION_CONNECTOR_ACTIONS_KEY, getActionBindingIssues, getConfiguredToolsForActions, getConversationConnectorActions } from '@/components/NewUI/shared/conversationConnectorActions';
 import {
   nextOpenAtLatestTop,
   OPEN_AT_LATEST_MAX_FRAMES,
@@ -685,11 +687,15 @@ const ConversationViewShellInner: React.FC<ConversationViewShellProps> = ({
       const pendingActionsRaw = sessionStorage.getItem('amplify_pending_actions');
       let pendingActions: SelectedAction[] = [];
       if (pendingActionsRaw) {
-        try { pendingActions = JSON.parse(pendingActionsRaw) as SelectedAction[]; } catch { /* ignore */ }
+        try {
+          pendingActions = getConversationConnectorActions({
+            data: { [CONVERSATION_CONNECTOR_ACTIONS_KEY]: JSON.parse(pendingActionsRaw) },
+          });
+        } catch { /* ignore invalid session storage */ }
       }
       // Flatten into configuredTools entries — same shape as ChatInput.addedActions
       const pendingConfiguredTools = pendingActions.length > 0
-        ? pendingActions.flatMap((a) => a.ops)
+        ? getConfiguredToolsForActions(pendingActions)
         : undefined;
 
       // ── Read pending docs (written by NewHome, previously never consumed) ─
@@ -715,6 +721,16 @@ const ConversationViewShellInner: React.FC<ConversationViewShellProps> = ({
         sessionStorage.removeItem('amplify_pending_effort');
         sessionStorage.removeItem('amplify_pending_actions');
       };
+
+      // NewHome refreshes schemas before it writes this handoff. Verify the
+      // bridged values before the optimistic message can reach the model.
+      const [bindingIssue] = getActionBindingIssues(pendingActions);
+      if (bindingIssue) {
+        hasFiredRef.current = true;
+        clearPending();
+        toast.error(`Message not sent. ${bindingIssue}`);
+        return;
+      }
 
       // ── PATH A: a seeded message, or pending docs with S3 keys ─────────────
       //
@@ -1686,7 +1702,7 @@ const ConversationViewShellInner: React.FC<ConversationViewShellProps> = ({
       {...dropHandlers}
     >
       {/* Chat fills the entire shell — CSS handles height:100% on .chatcontainer */}
-      <Chat stopConversationRef={stopConversationRef} isNewUI />
+      <Chat stopConversationRef={stopConversationRef} newUi />
 
       {/* Drop anywhere in the pane → attaches to the composer below */}
       {isFileDragOver && (

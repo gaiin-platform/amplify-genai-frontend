@@ -88,7 +88,8 @@ import { isRealAssistant } from '@/components/NewUI/shared/useConversationAssist
 import { getUserDefaultModelId, USER_DEFAULT_MODEL_CHANGED_EVENT } from '@/components/NewUI/shared/userDefaultModel';
 import { getUserDefaultEffort, USER_DEFAULT_EFFORT_CHANGED_EVENT } from '@/components/NewUI/shared/userDefaultEffort';
 import { maxTokensForRequest } from '@/components/NewUI/shared/outputTokenBudget';
-import { CONVERSATION_CONNECTOR_ACTIONS_KEY } from '@/components/NewUI/shared/conversationConnectorActions';
+import { CONVERSATION_CONNECTOR_ACTIONS_KEY, NEW_CHAT_ACTIONS_KEY } from '@/components/NewUI/shared/conversationConnectorActions';
+import { useChatActionSendGate } from '@/components/NewUI/shared/useChatActionSendGate';
 import { useSavedChatContext } from '@/components/NewUI/shared/useSavedChatContext';
 import {
   CONVERSATION_WORKFLOW_KEY,
@@ -629,6 +630,13 @@ export const NewHome: React.FC = () => {
 
   const [selectedActions, setSelectedActions] = useState<SelectedAction[]>([]);
   const savedContext = useSavedChatContext(page === 'chat' ? selectedConversation : null, handleUpdateSelectedConversation);
+  const [actionsDialog, setActionsDialog] = useState<'browse' | 'configure' | null>(null);
+  useEffect(() => {
+    if (page === 'chat' && sessionStorage.getItem(NEW_CHAT_ACTIONS_KEY)) {
+      sessionStorage.removeItem(NEW_CHAT_ACTIONS_KEY);
+      setActionsDialog('browse');
+    }
+  }, [page, selectedConversation?.id]);
   const selectedActionsRef = useRef(selectedActions);
   selectedActionsRef.current = selectedActions;
   // A chat carries a workflow OR connector actions, never both: attaching one detaches the other.
@@ -652,7 +660,7 @@ export const NewHome: React.FC = () => {
 
 
   // ── Send ──────────────────────────────────────────────────────────────────
-  const handleSend = (markdown: string) => {
+  const sendWithActions = (selectedActions: SelectedAction[], markdown = '') => {
     const trimmed = markdown.trim();
     const readyAttachments = uiAttachments.filter((a) => a.status !== 'failed');
     if (!trimmed && readyAttachments.length === 0) return;
@@ -935,6 +943,7 @@ export const NewHome: React.FC = () => {
     Object.values(thumbUrlsRef.current).forEach((u) => URL.revokeObjectURL(u));
     thumbUrlsRef.current = {};
   };
+  const handleSend = useChatActionSendGate(selectedActions, selectedConversation?.id, () => composerRef.current?.getValue(), sendWithActions);
 
   // Send enabled when text OR at least one ready attachment (spec §1)
   const allUploaded = uiAttachments.every(
@@ -1126,6 +1135,8 @@ export const NewHome: React.FC = () => {
                 onAddIntegrationFile={(file) => addFileToRail(file)}
                 selectedActions={selectedActions}
                 onActionsChange={updateSelectedActions}
+                actionsDialog={actionsDialog}
+                onActionsDialogChange={setActionsDialog}
                 selectedSkillIds={selectedSkillIds}
                 onSkillIdsChange={updateSelectedSkillIds}
                 selectedWorkflow={selectedWorkflow}
@@ -1141,7 +1152,8 @@ export const NewHome: React.FC = () => {
                   assistantName={activeAssistantName}
                   onRemoveAssistant={() => dispatch({ field: 'selectedAssistant', value: DEFAULT_ASSISTANT })}
                   selectedActions={selectedActions}
-                  onRemoveActions={() => setSelectedActions([])}
+                  onRemoveActions={() => updateSelectedActions([])}
+                  onConfigureActions={() => setActionsDialog('configure')}
                   selectedSkillIds={selectedSkillIds}
                   onRemoveSkills={() => updateSelectedSkillIds([])}
                   selectedWorkflow={selectedWorkflow}
