@@ -32,7 +32,7 @@ const chip: React.CSSProperties = {
 };
 
 export const FormCopilotPanel: React.FC<FormCopilotPanelProps> = ({ adapter, copilot, onClose }) => {
-    const { messages, isStreaming, send, stop, undo, available } = copilot;
+    const { messages, isStreaming, send, stop, undo, resolveSuggestion, available } = copilot;
     const [draft, setDraft] = useState('');
     const listRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -74,9 +74,9 @@ export const FormCopilotPanel: React.FC<FormCopilotPanelProps> = ({ adapter, cop
                 {messages.length === 0 && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                            {adapter.mode === 'create'
+                            {adapter.intro ?? (adapter.mode === 'create'
                                 ? `Tell me what this ${adapter.objectLabel} should do and I’ll fill in the form.`
-                                : `I can see the current ${adapter.objectLabel}. What would you like to change?`}
+                                : `I can see the current ${adapter.objectLabel}. What would you like to change?`)}
                         </p>
                         {(adapter.starters ?? []).map((s) => (
                             <button key={s} type="button" onClick={() => submit(s)} disabled={!available} className={`${FOCUS} disabled:opacity-50`}
@@ -99,6 +99,37 @@ export const FormCopilotPanel: React.FC<FormCopilotPanelProps> = ({ adapter, cop
                         {m.pending && m.content && <span style={{ display: 'inline-flex', marginTop: 4, color: 'var(--text-muted)', fontSize: 11.5, gap: 6, alignItems: 'center' }}><GeneratingSpinner size={10} /> Writing…</span>}
                         {m.summary && <TurnChips summary={m.summary} undone={!!m.undone} labelOf={labelOf}
                             onUndo={!m.undone && m.summary.applied.length > 0 && !isStreaming ? () => undo(m.id) : undefined} />}
+                        {m.suggestions && m.suggestions.length > 0 && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+                                {m.suggestions.map((sug) => {
+                                    const spec = adapter.suggestions?.find((x) => x.kind === sug.kind);
+                                    return (
+                                        <div key={`${sug.kind}:${sug.id}`} style={{ border: '1px solid var(--border-subtle)', borderRadius: 8, padding: '8px 10px', background: 'var(--bg-app)', opacity: sug.status === 'dismissed' ? 0.55 : 1 }}>
+                                            <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.3 }}>{spec?.label ?? 'Suggestion'}</div>
+                                            <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-primary)', marginTop: 2, overflowWrap: 'anywhere' }}>{sug.title}</div>
+                                            {sug.detail && <div style={{ fontSize: 12, color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>{sug.detail}</div>}
+                                            {sug.reason && <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{sug.reason}</div>}
+                                            <div style={{ display: 'flex', gap: 6, marginTop: 6, alignItems: 'center' }}>
+                                                {sug.status === 'pending' ? (
+                                                    <>
+                                                        <button type="button" onClick={() => resolveSuggestion(m.id, sug.kind, sug.id, 'add')} disabled={isStreaming} className={`${FOCUS} disabled:opacity-50`}
+                                                            style={{ height: 26, padding: '0 10px', borderRadius: 6, border: 'none', background: 'var(--accent)', color: 'var(--accent-fg, #fff)', fontSize: 12, fontWeight: 500, cursor: 'pointer' }}>
+                                                            Add
+                                                        </button>
+                                                        <button type="button" onClick={() => resolveSuggestion(m.id, sug.kind, sug.id, 'dismiss')} className={FOCUS}
+                                                            style={{ height: 26, padding: '0 10px', borderRadius: 6, border: '1px solid var(--border-subtle)', background: 'transparent', color: 'var(--text-secondary)', fontSize: 12, cursor: 'pointer' }}>
+                                                            Dismiss
+                                                        </button>
+                                                    </>
+                                                ) : (
+                                                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{sug.status === 'added' ? 'Added' : 'Dismissed'}</span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
                         {m.error && <p role="alert" style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--text-error)' }}>{m.error}</p>}
                     </div>
                 ))}

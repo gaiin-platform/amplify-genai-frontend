@@ -20,6 +20,7 @@ const copilot = (messages: CopilotMessage[] = [], extra: Partial<UseFormCopilot>
     send: () => {},
     stop: () => {},
     undo: () => {},
+    resolveSuggestion: () => {},
     hasUnsavedAiChanges: false,
     markSaved: () => {},
     available: true,
@@ -89,5 +90,31 @@ describe('CreationModalShell sidePanel', () => {
         expect(html).toContain('max-width:min(1480px, calc(100vw - 32px))');
         expect(html.indexOf('CHAT')).toBeLessThan(html.indexOf('FORM'));
         expect(html.indexOf('EXTRA')).toBeLessThan(html.indexOf('aria-label="Close"'));
+    });
+});
+
+describe('FormCopilotPanel suggestions', () => {
+    const withSpec = {
+        ...adapter,
+        suggestions: [{ kind: 'integrations', label: 'Suggested tool', shape: '{"id":"…"}', validate: () => null, apply: () => {} }],
+    };
+
+    it('renders a pending suggestion with Add and Dismiss', () => {
+        const html = renderToStaticMarkup(<FormCopilotPanel adapter={withSpec} copilot={copilot([
+            { id: 'a', role: 'assistant', content: 'Try this.', suggestions: [{ kind: 'integrations', id: 'readEmail', title: 'Read email', reason: 'You mentioned your inbox', status: 'pending' }] },
+        ])} />);
+        expect(html).toContain('Suggested tool');
+        expect(html).toContain('Read email');
+        expect(html).toContain('You mentioned your inbox');
+        expect(html).toContain('>Add<');
+        expect(html).toContain('>Dismiss<');
+    });
+
+    it('shows the outcome instead of buttons once resolved', () => {
+        const html = renderToStaticMarkup(<FormCopilotPanel adapter={withSpec} copilot={copilot([
+            { id: 'a', role: 'assistant', content: 'x', suggestions: [{ kind: 'integrations', id: 'r', title: 'R', status: 'added' }] },
+        ])} />);
+        expect(html).toContain('Added');
+        expect(html).not.toContain('>Dismiss<');
     });
 });
