@@ -1716,6 +1716,7 @@ export const Chat = memo(({stopConversationRef, newUi = false}: Props) => {
                                                 key={index}
                                                 message={message}
                                                 messageIndex={index}
+                                                isNewUI={newUi}
                                                 onChatRewrite={handleChatRewrite}
                                                 onSendPrompt={runPrompt}
                                                 handleCustomLinkClick={handleCustomLinkClick}
