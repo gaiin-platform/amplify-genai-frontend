@@ -22,7 +22,7 @@ import { sendChatRequestWithDocuments } from '@/services/chatService';
 import { parseReply, finalizeReply } from './formCopilotStream';
 import { buildRequestMessages, buildSystemPrompt } from './formCopilotPrompt';
 import { AiWrites, FieldValues, planApply, planRevert, sameValue } from './formCopilotProvenance';
-import type { AppliedTurnSummary, CopilotMessage, FormCopilotAdapter } from './formCopilotTypes';
+import type { AppliedTurnSummary, CopilotMessage, FormCopilotAdapter, SuggestionItem, SuggestionStatus } from './formCopilotTypes';
 
 export const APPLY_THROTTLE_MS = 120;
 /** Output budget for one builder reply. The 2048 default would cut long instructions off. */
@@ -46,6 +46,8 @@ export interface UseFormCopilot {
     send: (text: string) => void;
     stop: () => void;
     undo: (messageId: string) => void;
+    /** Add or dismiss one suggestion card. Add runs the adapter's apply (the side effect). */
+    resolveSuggestion: (messageId: string, kind: string, id: string, action: 'add' | 'dismiss') => void;
     /** True when AI changes are applied and not yet saved or undone. */
     hasUnsavedAiChanges: boolean;
     /** Call after the form saves so the close guard stops asking. */
@@ -266,11 +268,13 @@ export function useFormCopilot(adapter: FormCopilotAdapter): UseFormCopilot {
                 truncated: truncatedFields,
             };
             const truncNote = final.truncated && !stopped ? 'The reply was cut off before it finished.' : undefined;
+            const suggestions = collectSuggestions(adapterRef.current, final.suggestions);
             updateMessage(replyId, {
                 content: final.prose,
                 pending: false,
                 summary,
                 error: error ?? truncNote,
+                ...(suggestions.length > 0 && { suggestions }),
             });
             setRecentlyChanged(new Set(applied.filter((f) => (turn.aiWrites[f] ?? []).some((v) => sameValue(current[f], v)))));
             if (applied.length === 0 && !hasAppliedAnywhere(turnsRef.current, turn.messageId)) setHasUnsavedAiChanges(false);
@@ -299,6 +303,23 @@ export function useFormCopilot(adapter: FormCopilotAdapter): UseFormCopilot {
         afterLastTurnRef.current = pick(a.getSnapshot(), fieldNames());
     }, [fieldNames, updateMessage]);
 
+    const resolveSuggestion = useCallback((messageId: string, kind: string, id: string, action: 'add' | 'dismiss') => {
+        const msg = messagesRef.current.find((m) => m.id === messageId);
+        const item = msg?.suggestions?.find((s) => s.kind === kind && s.id === id);
+        if (!item || item.status !== 'pending') return;
+        if (action === 'add') {
+            const spec = adapterRef.current.suggestions?.find((s) => s.kind === kind);
+            if (!spec) return;
+            spec.apply(item);
+            setHasUnsavedAiChanges(true);
+        }
+        const status: SuggestionStatus = action === 'add' ? 'added' : 'dismissed';
+        setMessages((prev) => prev.map((m) => (m.id !== messageId ? m : {
+            ...m,
+            suggestions: m.suggestions?.map((s) => (s.kind === kind && s.id === id ? { ...s, status } : s)),
+        })));
+    }, []);
+
     const markSaved = useCallback(() => setHasUnsavedAiChanges(false), []);
 
     return {
@@ -308,10 +329,33 @@ export function useFormCopilot(adapter: FormCopilotAdapter): UseFormCopilot {
         send,
         stop,
         undo,
+        resolveSuggestion,
         hasUnsavedAiChanges,
         markSaved,
         available: Boolean(chatEndpoint),
     };
+}
+
+/** Validate the reply's "suggestions" against the adapter's specs; drop anything unknown. */
+export function collectSuggestions(
+    adapter: FormCopilotAdapter,
+    raw: Record<string, unknown>,
+): Array<SuggestionItem & { status: SuggestionStatus }> {
+    const out: Array<SuggestionItem & { status: SuggestionStatus }> = [];
+    const seen = new Set<string>();
+    for (const spec of adapter.suggestions ?? []) {
+        const list = raw[spec.kind];
+        if (!Array.isArray(list)) continue;
+        for (const entry of list.slice(0, 10)) {
+            const item = spec.validate(entry);
+            if (!item) continue;
+            const key = `${spec.kind}:${item.id}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            out.push({ ...item, kind: spec.kind, status: 'pending' });
+        }
+    }
+    return out;
 }
 
 function hasAppliedAnywhere(turns: Map<string, Turn>, exceptPending?: string): boolean {
