@@ -103,6 +103,7 @@ import {
   withConversationConnectorActions,
 } from '@/components/NewUI/shared/conversationConnectorActions';
 import { useSavedChatContext } from '@/components/NewUI/shared/useSavedChatContext';
+import { getConversationChatTools, toggleManualChatTool, withConversationChatTools, type ManualChatTool } from '@/components/NewUI/shared/conversationChatTools';
 import {
   getAssistantConfiguredTools,
   mergeConfiguredTools,
@@ -247,7 +248,16 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
     handleUpdateSelectedConversation(conversation);
   });
 
-  // Optional web-search, artifact, and interpreter selection is owned by backend routing.
+  const selectedChatTools = getConversationChatTools(selectedConversation);
+  const toggleChatTool = (tool: ManualChatTool) => {
+    const conversation = selectedConversationRef.current;
+    if (conversation) {
+      const next = withConversationChatTools(conversation, toggleManualChatTool(getConversationChatTools(conversation), tool));
+      selectedConversationRef.current = next;
+      handleUpdateSelectedConversation(next);
+    }
+  };
+
   // Connector selection is stored on this conversation's data so it survives the
   // one-shot home→chat bridge and never leaks into another chat. NewHome writes the
   // destination conversation metadata before the bridge sends the first message.
@@ -1429,6 +1439,8 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
                 onAddIntegrationFile={(file) => attachFiles([file])}
                 selectedActions={selectedActions}
                 onActionsChange={updateSelectedActions}
+                selectedChatTools={selectedChatTools}
+                onToggleChatTool={toggleChatTool}
                 actionsDialog={actionsDialog}
                 onActionsDialogChange={setActionsDialog}
                 selectedSkillIds={selectedSkillIds}
@@ -1447,6 +1459,8 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
                   selectedActions={selectedActions}
                   onRemoveActions={() => updateSelectedActions([])}
                   onConfigureActions={() => setActionsDialog('configure')}
+                  selectedChatTools={selectedChatTools}
+                  onToggleChatTool={toggleChatTool}
                   selectedSkillIds={selectedSkillIds}
                   onRemoveSkills={() => updateSelectedSkillIds([])}
                   selectedWorkflow={selectedWorkflow}
