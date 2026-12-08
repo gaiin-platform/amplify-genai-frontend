@@ -24,6 +24,17 @@
  *   - panelRef.current?.focus() on open (tabIndex={-1} on panel)
  *   - Escape → onClose
  *
+ * Optional AI builder support (all props optional — callers that omit them render
+ * exactly as before):
+ *   - sidePanel      → body becomes [sidePanel 380px | form] (stacked below 900px) and the
+ *                      panel widens to min(1480px, 100vw − 32px) so the form keeps its width.
+ *   - headerActions  → extra controls left of the × button (e.g. "Build with AI").
+ *   - escapeGuard    → called first on Escape; return true to consume it (e.g. stop a
+ *                      streaming AI reply) without closing. Explicit instead of relying on
+ *                      listener registration order (NEW_UI_GUIDE §5 rule 14).
+ *   - onBeforeClose  → called before backdrop / Escape / × / Cancel close the modal; return
+ *                      false (or resolve false) to keep it open (e.g. unsaved AI changes).
+ *
  * Entrance animation: opacity 0→1 + translateY(8px→0), 150ms ease-out.
  *   Defined in conversation-view.css under "CreationModalShell entrance animation".
  *   Skipped via prefers-reduced-motion.
@@ -31,7 +42,7 @@
  * Location: components/NewUI/shared/CreationModalShell.tsx
  */
 
-import React, { useRef, useEffect, ReactNode } from 'react';
+import React, { useRef, useEffect, useCallback, ReactNode } from 'react';
 import { IconX, IconLoader2 } from '@tabler/icons-react';
 
 // ── Focusable selector for focus-trap ──────────────────────────────────────────
@@ -66,6 +77,14 @@ export interface CreationModalShellProps {
     saveDisabled?: boolean;
     /** A roomier panel (1320px × min(960px, 94dvh)) for editors with a lot on screen. Default: the 1100px × 820px size. */
     large?: boolean;
+    /** Optional column shown beside the form (AI builder). */
+    sidePanel?: ReactNode;
+    /** Optional controls in the header row, left of the × button. */
+    headerActions?: ReactNode;
+    /** Called first on Escape. Return true to consume the key without closing. */
+    escapeGuard?: () => boolean;
+    /** Called before any close (backdrop, Escape, ×, Cancel). Return false to stay open. */
+    onBeforeClose?: () => boolean | Promise<boolean>;
     children: ReactNode;
 }
 
@@ -79,9 +98,24 @@ export const CreationModalShell: React.FC<CreationModalShellProps> = ({
     isSaving = false,
     saveDisabled = false,
     large = false,
+    sidePanel,
+    headerActions,
+    escapeGuard,
+    onBeforeClose,
     children,
 }) => {
     const panelRef = useRef<HTMLDivElement>(null);
+
+    // Every close path goes through here so a guard applies to all of them.
+    const guardRef = useRef(onBeforeClose);
+    guardRef.current = onBeforeClose;
+    const escapeGuardRef = useRef(escapeGuard);
+    escapeGuardRef.current = escapeGuard;
+    const requestClose = useCallback(async () => {
+        const guard = guardRef.current;
+        if (guard && !(await guard())) return;
+        onClose();
+    }, [onClose]);
 
     // ── Focus panel on open ──────────────────────────────────────────────────
     useEffect(() => {
@@ -93,7 +127,8 @@ export const CreationModalShell: React.FC<CreationModalShellProps> = ({
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
                 e.stopPropagation();
-                onClose();
+                if (escapeGuardRef.current?.()) return;
+                void requestClose();
                 return;
             }
 
@@ -122,7 +157,7 @@ export const CreationModalShell: React.FC<CreationModalShellProps> = ({
 
         document.addEventListener('keydown', handleKeyDown, true);
         return () => document.removeEventListener('keydown', handleKeyDown, true);
-    }, [onClose]);
+    }, [requestClose]);
 
     // ── Render ──────────────────────────────────────────────────────────────
     return (
@@ -140,7 +175,7 @@ export const CreationModalShell: React.FC<CreationModalShellProps> = ({
                 padding: '0 16px',
                 fontFamily: 'Inter, ui-sans-serif, sans-serif',
             }}
-            onClick={onClose}
+            onClick={() => void requestClose()}
             aria-label="Dialog backdrop"
         >
             {/* Panel */}
@@ -154,7 +189,7 @@ export const CreationModalShell: React.FC<CreationModalShellProps> = ({
                 className="new-ui-creation-modal-panel"
                 style={{
                     width: '100%',
-                    maxWidth: large ? 1320 : 1100,
+                    maxWidth: sidePanel ? 'min(1480px, calc(100vw - 32px))' : large ? 1320 : 1100,
                     height: large ? 'min(960px, 94dvh)' : 'min(820px, 90dvh)',
                     background: 'var(--bg-raised)',
                     border: '1px solid var(--border-subtle)',
@@ -193,10 +228,12 @@ export const CreationModalShell: React.FC<CreationModalShellProps> = ({
                         {titleAdornment}
                     </div>
 
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                    {headerActions}
                     {/* Close × button — borderless per wiki §9 rule 19 */}
                     <button
                         aria-label="Close"
-                        onClick={onClose}
+                        onClick={() => void requestClose()}
                         style={{
                             flexShrink: 0,
                             width: 32,
@@ -222,19 +259,29 @@ export const CreationModalShell: React.FC<CreationModalShellProps> = ({
                     >
                         <IconX size={20} stroke={2} />
                     </button>
+                    </div>
                 </div>
 
-                {/* ── Scrollable body ───────────────────────────────────────── */}
-                <div
-                    style={{
-                        flex: 1,
-                        minHeight: 0,
-                        overflowY: 'auto',
-                        padding: '0 24px 24px',
-                    }}
-                >
-                    {children}
-                </div>
+                {/* ── Body: form only, or [side panel | form] ───────────────── */}
+                {sidePanel ? (
+                    <div className="new-ui-creation-modal-split">
+                        <div className="new-ui-creation-modal-side">{sidePanel}</div>
+                        <div style={{ minWidth: 0, minHeight: 0, overflowY: 'auto', padding: '16px 24px 24px' }}>
+                            {children}
+                        </div>
+                    </div>
+                ) : (
+                    <div
+                        style={{
+                            flex: 1,
+                            minHeight: 0,
+                            overflowY: 'auto',
+                            padding: '0 24px 24px',
+                        }}
+                    >
+                        {children}
+                    </div>
+                )}
 
                 {/* ── Footer (only when onSave is provided) ────────────────── */}
                 {onSave && (
@@ -250,7 +297,7 @@ export const CreationModalShell: React.FC<CreationModalShellProps> = ({
                     >
                         {/* Cancel */}
                         <button
-                            onClick={onClose}
+                            onClick={() => void requestClose()}
                             disabled={isSaving}
                             style={{
                                 height: 36,
