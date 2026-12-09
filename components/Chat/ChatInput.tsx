@@ -93,6 +93,7 @@ import { useLargeTextManager } from '@/hooks/useLargeTextManager';
 import { useTextBlockEditor } from '@/hooks/useTextBlockEditor';
 import toast from 'react-hot-toast';
 import { SkillsToggle } from '@/components/Skills';
+import { observeElementWidth } from '@/utils/app/observeElementWidth';
 
 
 
@@ -225,15 +226,21 @@ export const ChatInput = ({
         window.addEventListener('orientationchange', updateWidth);
         window.addEventListener('pageshow', updateWidth);
         window.addEventListener('pagehide', updateWidth);
-        const observer = new MutationObserver(updateWidth);
-        observer.observe(document, { childList: true, subtree: true, attributes: true });
+        // Sidebars, the artifacts panel and the new UI's reveal all resize .chatcontainer,
+        // so a ResizeObserver on it catches them without reacting to unrelated DOM changes.
+        const stopObservingWidth = observeElementWidth({
+            selector: '.chatcontainer',
+            onWidth: (width) => {
+                if (!messageIsStreaming && !artifactIsStreaming) setChatContainerWidth(`${width}px`);
+            },
+        });
 
         return () => {
             window.removeEventListener('resize', updateWidth);
             window.removeEventListener('orientationchange', updateWidth);
             window.removeEventListener('pageshow', updateWidth);
             window.removeEventListener('pagehide', updateWidth);
-            observer.disconnect();
+            stopObservingWidth();
         };
     }, [messageIsStreaming, artifactIsStreaming]);
 
