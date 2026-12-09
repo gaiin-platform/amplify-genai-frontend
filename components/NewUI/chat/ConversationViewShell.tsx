@@ -67,6 +67,9 @@ import {
   type ConfiguredToolEntry,
 } from '@/components/NewUI/shared/assistantConfiguredTools';
 import type { SelectedAction } from '@/components/NewUI/shared/AttachMenu';
+import { getAttachedArtifacts } from '@/components/NewUI/shared/savedChatContext';
+import toast from 'react-hot-toast';
+import { CONVERSATION_CONNECTOR_ACTIONS_KEY, getActionBindingIssues, getConfiguredToolsForActions, getConversationConnectorActions } from '@/components/NewUI/shared/conversationConnectorActions';
 import {
   nextOpenAtLatestTop,
   OPEN_AT_LATEST_MAX_FRAMES,
@@ -680,16 +683,19 @@ const ConversationViewShellInner: React.FC<ConversationViewShellProps> = ({
       // attachment-only send (no amplify_pending_message) still works.
       const pendingText = pendingMessage ?? optimistic?.content ?? '';
 
-      // Optional chat tool preferences are no longer read or written here.
       // ── Read pending connector actions (written by NewHome, cleared below) ──
       const pendingActionsRaw = sessionStorage.getItem('amplify_pending_actions');
       let pendingActions: SelectedAction[] = [];
       if (pendingActionsRaw) {
-        try { pendingActions = JSON.parse(pendingActionsRaw) as SelectedAction[]; } catch { /* ignore */ }
+        try {
+          pendingActions = getConversationConnectorActions({
+            data: { [CONVERSATION_CONNECTOR_ACTIONS_KEY]: JSON.parse(pendingActionsRaw) },
+          });
+        } catch { /* ignore invalid session storage */ }
       }
       // Flatten into configuredTools entries — same shape as ChatInput.addedActions
       const pendingConfiguredTools = pendingActions.length > 0
-        ? pendingActions.flatMap((a) => a.ops)
+        ? getConfiguredToolsForActions(pendingActions)
         : undefined;
 
       // ── Read pending docs (written by NewHome, previously never consumed) ─
@@ -716,6 +722,16 @@ const ConversationViewShellInner: React.FC<ConversationViewShellProps> = ({
         sessionStorage.removeItem('amplify_pending_actions');
       };
 
+      // NewHome refreshes schemas before it writes this handoff. Verify the
+      // bridged values before the optimistic message can reach the model.
+      const [bindingIssue] = getActionBindingIssues(pendingActions);
+      if (bindingIssue) {
+        hasFiredRef.current = true;
+        clearPending();
+        toast.error(`Message not sent. ${bindingIssue}`);
+        return;
+      }
+
       // ── PATH A: a seeded message, or pending docs with S3 keys ─────────────
       //
       // `optimistic` alone is enough to require this path. A pasted-text send
@@ -729,7 +745,8 @@ const ConversationViewShellInner: React.FC<ConversationViewShellProps> = ({
       // A workflow attached on the landing page rides on the first message's data (PATH B, the old
       // input's DOM bridge, would drop it).
       const pendingWorkflow = getConversationWorkflow(conversation);
-      if ((docsWithKeys.length > 0 || optimistic || pendingActions.length > 0 || !!pendingWorkflow) && conversation) {
+      if (conversation && (docsWithKeys.length > 0 || optimistic || pendingActions.length > 0 || !!pendingWorkflow ||
+          getAttachedArtifacts(conversation).length > 0 || (conversation.contextConversations?.length ?? 0) > 0)) {
         hasFiredRef.current = true;
         clearPending();
 
@@ -1693,7 +1710,7 @@ const ConversationViewShellInner: React.FC<ConversationViewShellProps> = ({
       {...dropHandlers}
     >
       {/* Chat fills the entire shell — CSS handles height:100% on .chatcontainer */}
-      <Chat stopConversationRef={stopConversationRef} />
+      <Chat stopConversationRef={stopConversationRef} newUi />
 
       {/* Drop anywhere in the pane → attaches to the composer below */}
       {isFileDragOver && (
@@ -1837,9 +1854,7 @@ const ConversationViewShellInner: React.FC<ConversationViewShellProps> = ({
           Double-click resets to the default 50/50 split. */}
       <ArtifactSplitterLayer shellRef={shellRef} />
 
-      {/* Inline artifact card layer — replaces "Creating Your Artifact…" boxes
-          with polished generating/completed/error cards, and adds data attributes
-          to ArtifactsBlock completed cards for CSS restyling. */}
+      {/* Fallback cards for older artifact generation markup. */}
       <ArtifactInlineCardLayer />
     </div>
   );

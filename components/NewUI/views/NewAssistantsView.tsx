@@ -238,9 +238,15 @@ const AssistantPromptPreview: React.FC<{
         [availableModels],
     );
 
+    // Focus the panel on open only. This must not live in the key-handler effect below: that
+    // effect re-runs whenever `onClose` changes identity (callers pass an inline arrow, so any
+    // parent re-render does it), and each re-run would yank focus back to the panel.
+    useEffect(() => {
+        panelRef.current?.focus();
+    }, []);
+
     useEffect(() => {
         const panel = panelRef.current;
-        panel?.focus();
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
                 event.stopImmediatePropagation();
