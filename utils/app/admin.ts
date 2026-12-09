@@ -1,6 +1,12 @@
 import {AdminTab, AdminConfigTypes, adminDataTabMap} from "@/types/admin"
 import SparkMD5 from 'spark-md5';
 
+export const CONNECTORS_LABEL = 'Connectors';
+
+export function adminConfigLabel(configType: AdminConfigTypes): string {
+    return configType === AdminConfigTypes.INTEGRATIONS ? CONNECTORS_LABEL : configType;
+}
+
 
 export function adminTabHasChanges(changes: AdminConfigTypes[], admin_tab: AdminTab) {
     // filter changes from othertabs 
