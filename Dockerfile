@@ -1,5 +1,5 @@
 # ---- Base Node ----
-    FROM --platform=linux/amd64 node:22-alpine AS base
+    FROM --platform=linux/amd64 node:22-alpine3.24 AS base
     WORKDIR /app
     COPY package*.json ./
     
@@ -37,38 +37,25 @@
     COPY --chown=appuser:appgroup . .
     RUN npm run build
     
-    # ---- Production ----
-    FROM --platform=linux/amd64 node:22-alpine AS production
-    
-    # Update and upgrade packages to ensure patching in the production stage
-    RUN apk update && apk upgrade && \
-        addgroup -S appgroup && adduser -S appuser -G appgroup && \
-        npm install -g npm@latest && npm cache clean --force
-    
-    WORKDIR /app
-    
-    # Copy node_modules from the "dependencies" stage
-    COPY --from=dependencies /app/node_modules ./node_modules
-    
-    # Copy build output from the "build" stage
-    COPY --chown=appuser:appgroup --from=build /app/.next ./.next
-    COPY --chown=appuser:appgroup --from=build /app/public ./public
-    COPY --chown=appuser:appgroup --from=build /app/package*.json ./
-    COPY --chown=appuser:appgroup --from=build /app/next.config.js ./next.config.js
-    COPY --chown=appuser:appgroup --from=build /app/next-i18next.config.js ./next-i18next.config.js
-    
-    # Use the new "appuser"
-    USER appuser
-    
-    # Set NODE_ENV to production
-    ENV NODE_ENV=production
-    
-    # Create a writable volume for temporary files
-    VOLUME /tmp
-    
-    # Expose the port the app will run on
-    EXPOSE 3000
-    
-    # Start the application
-    CMD ["npm", "start"]
-    
+# ---- Production ----
+FROM --platform=linux/amd64 alpine:3.24 AS production
+
+# Use the same musl-based Node binary as the build stage and install its runtime libraries.
+RUN apk upgrade --no-cache && \
+    apk add --no-cache ca-certificates libstdc++ \
+        'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' && \
+    addgroup -S appgroup && adduser -S -G appgroup appuser
+COPY --from=base /usr/local/bin/node /usr/local/bin/node
+
+WORKDIR /app
+
+# The standalone server includes the dependencies traced by Next.js.
+COPY --chown=appuser:appgroup --from=build /app/.next/standalone ./
+COPY --chown=appuser:appgroup --from=build /app/.next/static ./.next/static
+COPY --chown=appuser:appgroup --from=build /app/public ./public
+
+ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
+USER appuser
+VOLUME /tmp
+EXPOSE 3000
+CMD ["node", "server.js"]

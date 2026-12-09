@@ -17,9 +17,10 @@
  * word.
  */
 
-import React from 'react';
-import { IconRobot, IconUserCog } from '@tabler/icons-react';
+import React, { useId } from 'react';
+import { IconPlus, IconRobot, IconUserCog, IconX } from '@tabler/icons-react';
 import { OpBindingMode, Schema } from '@/types/op';
+import { bindingInputValue, getArrayItemError, parseBindingJson, validateManualParam } from '../../shared/opParamValidation';
 
 export interface ParameterBindingEditorProps {
     paramSource: Schema | undefined;
@@ -27,6 +28,7 @@ export interface ParameterBindingEditorProps {
     paramValues: Record<string, string>;
     onParamModeChange: (param: string, mode: OpBindingMode) => void;
     onParamValueChange: (param: string, value: string) => void;
+    validateManual?: boolean;
 }
 
 /** Port of ApiParameterBindingEditor#formatOperationName. */
@@ -54,13 +56,35 @@ const MODES: { id: OpBindingMode; label: string; icon: typeof IconRobot; title: 
     },
 ];
 
+const readArray = (raw: string): unknown[] | undefined => {
+    if (!raw.trim()) return [];
+    try {
+        const value = parseBindingJson(raw);
+        return Array.isArray(value) ? value : undefined;
+    } catch {
+        return undefined;
+    }
+};
+
+const arrayItemValue = (text: string, itemType?: string) => {
+    if (!itemType || itemType === 'string') return text;
+    try {
+        return parseBindingJson(text);
+    } catch {
+        // Keep partial input editable and let item validation show the error.
+        return text;
+    }
+};
+
 export const ParameterBindingEditor: React.FC<ParameterBindingEditorProps> = ({
     paramSource,
     paramModes,
     paramValues,
     onParamModeChange,
     onParamValueChange,
+    validateManual = false,
 }) => {
+    const id = useId();
     const properties = paramSource?.properties;
 
     if (!properties || Object.keys(properties).length === 0) {
@@ -76,7 +100,35 @@ export const ParameterBindingEditor: React.FC<ParameterBindingEditorProps> = ({
             {Object.entries(properties).map(([paramName, paramInfo]: [string, any]) => {
                 const mode: OpBindingMode = paramModes[paramName] ?? 'ai';
                 const required = paramSource?.required?.includes(paramName);
-                const inputId = `binding-${paramName}`;
+                const inputId = `${id}-${paramName}`;
+                const raw = paramValues[paramName] ?? '';
+                const manual = validateManual && mode === 'manual';
+                const { error, warning } = manual
+                    ? validateManualParam(paramName, raw, paramInfo)
+                    : { error: undefined, warning: undefined };
+                const options: unknown[] | undefined = manual
+                    ? paramInfo.enum ?? (paramInfo.type === 'boolean' ? [true, false] : undefined)
+                    : undefined;
+                const items = manual && !options && paramInfo.type === 'array' ? readArray(raw) : undefined;
+                const hints = manual ? [
+                    paramInfo.minimum !== undefined && `Minimum ${paramInfo.minimum}`,
+                    paramInfo.maximum !== undefined && `Maximum ${paramInfo.maximum}`,
+                    paramInfo.multipleOf !== undefined && `Multiple of ${paramInfo.multipleOf}`,
+                    paramInfo.default !== undefined && `Default ${bindingInputValue(paramInfo.default)}`,
+                    paramInfo.type === 'array' && !options && !items && 'Enter a JSON array to restore the list',
+                    paramInfo.type === 'object' && !options && 'Enter a JSON object',
+                ].filter(Boolean).join(' · ') : '';
+                const helper = [error || warning, hints, paramInfo.description].filter(Boolean).join(' ');
+                const control = {
+                    id: inputId,
+                    value: raw,
+                    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+                        onParamValueChange(paramName, event.target.value),
+                    'aria-invalid': error ? true : undefined,
+                    'aria-describedby': helper ? `${inputId}-help` : undefined,
+                    className: 'min-w-[140px] flex-1 rounded-[6px] border bg-[--bg-app] px-[9px] py-[6px] text-[12.5px] text-[--text-primary] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[--accent]',
+                    style: { borderColor: error ? 'var(--text-error)' : 'var(--border-subtle)' },
+                };
 
                 return (
                     <div
@@ -164,38 +216,62 @@ export const ParameterBindingEditor: React.FC<ParameterBindingEditorProps> = ({
                                 })}
                             </div>
 
-                            <input
-                                id={inputId}
-                                type="text"
-                                value={paramValues[paramName] ?? ''}
-                                onChange={(event) => onParamValueChange(paramName, event.target.value)}
-                                placeholder={
-                                    mode === 'manual'
+                            {options ? (
+                                <select {...control}>
+                                    <option value="">Choose a value</option>
+                                    {error && raw && !options.some((option) => bindingInputValue(option) === raw) &&
+                                        <option value={raw} disabled>{raw}</option>}
+                                    {options.map((option) => {
+                                        const value = bindingInputValue(option);
+                                        return <option key={value} value={value}>{value}</option>;
+                                    })}
+                                </select>
+                            ) : items ? (
+                                <div className="min-w-[140px] flex-1 space-y-1.5">
+                                    {items.map((item, index) => (
+                                        <div key={index} className="flex items-center gap-1">
+                                            <input {...control} id={index === 0 ? inputId : `${inputId}-${index}`}
+                                                aria-label={`${formatParamName(paramName)} item ${index + 1}`}
+                                                aria-invalid={Boolean(getArrayItemError(paramInfo, item)) || undefined}
+                                                style={{ borderColor: getArrayItemError(paramInfo, item) ? 'var(--text-error)' : 'var(--border-subtle)' }}
+                                                value={bindingInputValue(item)}
+                                                onChange={(event) => onParamValueChange(paramName, JSON.stringify(
+                                                    items.map((entry, position) => position === index
+                                                        ? arrayItemValue(event.target.value, paramInfo.items?.type) : entry),
+                                                ))} />
+                                            <button type="button" aria-label={`Remove item ${index + 1}`}
+                                                className="rounded p-1 text-[--text-muted] hover:bg-[--bg-hover]"
+                                                onClick={() => onParamValueChange(paramName, JSON.stringify(
+                                                    items.filter((_entry, position) => position !== index),
+                                                ))}><IconX size={14} /></button>
+                                        </div>
+                                    ))}
+                                    <button type="button" id={items.length === 0 ? inputId : undefined}
+                                        aria-label={`Add item to ${formatParamName(paramName)}`}
+                                        aria-describedby={control['aria-describedby']}
+                                        className="flex items-center gap-1 rounded px-2 py-1 text-xs text-[--text-secondary] hover:bg-[--bg-hover]"
+                                        onClick={() => onParamValueChange(paramName, JSON.stringify([...items, '']))}>
+                                        <IconPlus size={13} />Add item
+                                    </button>
+                                </div>
+                            ) : manual && (paramInfo.type === 'array' || paramInfo.type === 'object') ? (
+                                <textarea {...control} rows={2} spellCheck={false} />
+                            ) : (
+                                <input
+                                    {...control}
+                                    type="text"
+                                    inputMode={manual && ['integer', 'number'].includes(paramInfo.type) ? 'decimal' : undefined}
+                                    placeholder={mode === 'manual'
                                         ? `Enter ${formatParamName(paramName)}…`
-                                        : 'Hints for the AI (optional)'
-                                }
-                                style={{
-                                    flex: 1,
-                                    minWidth: 140,
-                                    boxSizing: 'border-box',
-                                    borderRadius: 6,
-                                    border: '1px solid var(--border-subtle)',
-                                    background: 'var(--bg-app)',
-                                    color: 'var(--text-primary)',
-                                    padding: '6px 9px',
-                                    fontSize: 12.5,
-                                    fontFamily: 'inherit',
-                                    outline: 'none',
-                                    transition: 'border-color 120ms ease',
-                                }}
-                                onFocus={(event) => { event.target.style.borderColor = 'var(--accent)'; }}
-                                onBlur={(event) => { event.target.style.borderColor = 'var(--border-subtle)'; }}
-                            />
+                                        : 'Hints for the AI (optional)'}
+                                />
+                            )}
                         </div>
 
-                        {paramInfo?.description && (
-                            <p style={{ margin: '7px 0 0', fontSize: 11.5, color: 'var(--text-muted)', lineHeight: 1.45 }}>
-                                {paramInfo.description}
+                        {helper && (
+                            <p id={`${inputId}-help`} style={{ margin: '7px 0 0', fontSize: 11.5, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+                                {error && <span style={{ color: 'var(--text-error)' }}>{error} </span>}
+                                {[warning, hints, paramInfo.description].filter(Boolean).join(' ')}
                             </p>
                         )}
                     </div>
