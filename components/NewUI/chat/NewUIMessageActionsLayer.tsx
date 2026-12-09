@@ -91,6 +91,7 @@ import {
   MessageProvenance,
 } from '@/components/NewUI/shared/messageProvenance';
 import { NewUIMessageInfoButton } from '@/components/NewUI/chat/NewUIMessageInfoButton';
+import { diffObservedElements, sameSlots, SlotFieldName } from '@/components/NewUI/chat/domObserverUtils';
 import { getAgentLog } from '@/utils/app/agent';
 import {
   canExportAsWord,
@@ -115,6 +116,10 @@ interface Slot {
   left?: number;
   right?: number;
 }
+
+// Does not compile when Slot has a field that sameSlots leaves out of its comparison.
+type AssertNever<T extends never> = T;
+export type SlotFieldsNotCompared = AssertNever<Exclude<keyof Slot, SlotFieldName>>;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -661,6 +666,13 @@ export const NewUIMessageActionsLayer: React.FC = () => {
       ),
     );
 
+    // Message → index in the unfiltered list, built once per scan. The first
+    // occurrence wins, matching indexOf.
+    const rawIndexOf = new Map<Message, number>();
+    (conversationRef.current.messages ?? []).forEach((m, idx) => {
+      if (!rawIndexOf.has(m)) rawIndexOf.set(m, idx);
+    });
+
     const nextSlots: Slot[] = [];
     els.forEach((el, i) => {
       const message = rendered[i];
@@ -668,7 +680,7 @@ export const NewUIMessageActionsLayer: React.FC = () => {
       const role: Role = el.classList.contains('assistant-message') ? 'assistant' : 'user';
       const key = message.id ?? `${role}-${i}`;
       el.setAttribute('data-new-ui-msg-key', key);
-      const rawIndex = (conversationRef.current?.messages ?? []).indexOf(message);
+      const rawIndex = rawIndexOf.get(message) ?? -1;
       const pos = computePosition(el, role, container);
       // During streaming, the send-service dispatches a stale local copy of the
       // conversation that still has the pre-edit timestamp.  If we have a pending
@@ -684,7 +696,9 @@ export const NewUIMessageActionsLayer: React.FC = () => {
       nextSlots.push({ key, el, role, message: displayMessage, rawIndex, ...pos });
     });
 
-    setSlots(nextSlots);
+    // Keep the previous array when nothing changed, so an idle rescan does not
+    // re-render every row.
+    setSlots((prev) => (sameSlots(prev, nextSlots) ? prev : nextSlots));
   }, []);
 
   // ── Attach: find container, create the absolute overlay, observe, scan ─────
@@ -741,11 +755,23 @@ export const NewUIMessageActionsLayer: React.FC = () => {
         fastResizeTimer = setTimeout(scan, 16);
       };
       const messageResizeObserver = new ResizeObserver(debouncedScanFast);
+      // observe() delivers an initial notification (→ a fast scan) for each
+      // target, so only elements that are new get observed; elements that left
+      // the DOM are unobserved. Already-tracked messages keep their observation.
+      const observedMessages = new Set<HTMLElement>();
       const syncMessageObservers = () => {
-        messageResizeObserver.disconnect();
-        container
-          .querySelectorAll<HTMLElement>('.enhanced-chat-message')
-          .forEach((el) => messageResizeObserver.observe(el));
+        const { added, removed } = diffObservedElements(
+          observedMessages,
+          container.querySelectorAll<HTMLElement>('.enhanced-chat-message'),
+        );
+        removed.forEach((el) => {
+          messageResizeObserver.unobserve(el);
+          observedMessages.delete(el);
+        });
+        added.forEach((el) => {
+          messageResizeObserver.observe(el);
+          observedMessages.add(el);
+        });
       };
       // Observe all message elements present at attach time.
       syncMessageObservers();
