@@ -133,9 +133,15 @@ export const AttachmentPreview: React.FC<AttachmentPreviewProps> = ({
 
   // ── Focus trap + keyboard navigation ─────────────────────────────────────
   const dialogRef = panelRef; // alias for clarity — panelRef IS the dialog element
+
+  // Focus the close button on open only. It must not live in the key-handler effect below, which
+  // re-runs whenever `onClose` changes identity (callers pass inline arrows, so any parent
+  // re-render does it) and would pull focus back to the close button each time.
   useEffect(() => {
     closeBtnRef.current?.focus();
+  }, []);
 
+  useEffect(() => {
     const FOCUSABLE = [
       'a[href]',
       'button:not([disabled])',

@@ -44,7 +44,7 @@ import { NewMcpServersSection } from '@/components/NewUI/settings/NewMcpServersS
 import { NewApiKeysSection } from '@/components/NewUI/settings/NewApiKeysSection';
 import type { LeaveGuard } from '@/components/NewUI/settings/leaveGuard';
 import { getAccounts } from '@/services/accountService';
-import { noCoaAccount } from '@/types/accounts';
+import { getDefaultAccount, noCoaAccount } from '@/types/accounts';
 import { Account } from '@/types/accounts';
 import { NewAdminModal } from '@/components/NewUI/settings/NewAdminModal';
 import { NewAccountSection } from '@/components/NewUI/settings/NewAccountSection';
@@ -1192,11 +1192,8 @@ const ApiKeysSection: FC<{
           return;
         }
 
-        const loadedAccounts: Account[] = result.data;
-        setAccounts(loadedAccounts);
-        setDefaultAccount(
-          loadedAccounts.find((account) => account.isDefault) ?? loadedAccounts[0] ?? noCoaAccount,
-        );
+        setAccounts(result.data);
+        setDefaultAccount(getDefaultAccount(result.data));
       })
       .catch(() => {
         if (requestId.current === currentRequest) setAccountsError(true);
@@ -1468,6 +1465,15 @@ export const NewSettingsModal: FC<NewSettingsModalProps> = ({ onClose, openToSec
   // Flat item list (includes admin when applicable)
   const allNavItems: NavItem[] = navGroups.flatMap((g) => g.items);
 
+  // Move focus into the modal when it opens (and when it comes back from the admin panel).
+  // This must NOT live in the key-handler effect below: that effect re-runs whenever `onClose`
+  // or `requestLeave` change identity (NewSidebar passes an inline `onClose`, so any sidebar
+  // re-render does it), and each re-run would pull focus out of the field being typed in.
+  useEffect(() => {
+    if (showAdminUI) return;
+    panelRef.current?.focus();
+  }, [showAdminUI]);
+
   // Focus trap + Escape to close
   useEffect(() => {
     // While the admin panel is open this modal is not rendered at all — NewAdminModal
@@ -1475,9 +1481,6 @@ export const NewSettingsModal: FC<NewSettingsModalProps> = ({ onClose, openToSec
     // alongside admin's own handler and close BOTH modals, silently discarding admin's
     // unsaved-changes confirm (its "Cancel" would be ignored).
     if (showAdminUI) return;
-
-    // Move focus into the modal on open
-    panelRef.current?.focus();
 
     const FOCUSABLE = [
       'a[href]',

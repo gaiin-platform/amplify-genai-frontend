@@ -1,11 +1,10 @@
-import { FC, useState, useContext } from "react";
+import { FC, ReactNode, useContext, useId, useState } from "react";
 import HomeContext from '@/components/Home/home.context';
-import {  titleLabel } from "../AdminUI";
 import { AdminConfigTypes} from "@/types/admin";
-import { IntegrationsMap, Integration, integrationProviders, IntegrationSecretsMap, IntegrationProviders, IntegrationSecrets, ProviderSettingsMap, AdminWebSearchConfig} from "@/types/integrations";
+import { IntegrationsMap, integrationProviders, IntegrationSecretsMap, IntegrationProviders, IntegrationSecrets, AdminWebSearchConfig} from "@/types/integrations";
 import { IconCheck, IconX, IconPlus } from "@tabler/icons-react";
 import { capitalize } from "@/utils/app/data";
-import ExpansionComponent from "@/components/Chat/ExpansionComponent";
+import { DisclosureChevron } from "@/components/NewUI/shared/DisclosureChevron";
 import InputsMap from "@/components/ReusableComponents/InputMap";
 import { translateIntegrationIcon } from "@/components/Integrations/IntegrationsDialog";
 import { registerIntegrationSecrets } from "@/services/oauthIntegrationsService";
@@ -27,6 +26,36 @@ interface Props {
 
     updateUnsavedConfigs: (t: AdminConfigTypes) => void;
 }
+
+const connectorActionClass = "inline-flex items-center gap-2 rounded-lg border border-[--border-subtle] bg-[--bg-raised] px-3 py-2 text-sm text-[--text-primary] enabled:hover:bg-[--bg-hover] focus:outline-none focus-visible:ring-2 focus-visible:ring-[--accent] disabled:opacity-60";
+
+const ConnectorProviderSection: FC<{
+    name: string;
+    configured: boolean;
+    children: ReactNode;
+}> = ({ name, configured, children }) => {
+    const [open, setOpen] = useState(false);
+    const panelId = useId();
+
+    return (
+        <div className="rounded-xl border border-[--border-subtle] bg-[--bg-app]">
+            <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={panelId}
+                onClick={() => setOpen((wasOpen) => !wasOpen)}
+                className="flex w-full items-center gap-2 rounded-xl px-4 py-3 text-left text-sm font-semibold text-[--text-primary] hover:bg-[--bg-hover] focus:outline-none focus-visible:ring-2 focus-visible:ring-[--accent]"
+            >
+                <DisclosureChevron open={open} className="text-[--text-secondary]" />
+                {name}
+                {!configured && !open && <IconPlus size={16} aria-hidden="true" className="ml-auto text-[--text-secondary]" />}
+            </button>
+            <div id={panelId} hidden={!open} className="border-t border-[--border-subtle] p-4">
+                {open && children}
+            </div>
+        </div>
+    );
+};
 
 export const IntegrationsTab: FC<Props> = ({integrations, setIntegrations, integrationSecrets, setIntegrationSecrets, azureAdminConsentProvided, setAzureAdminConsentProvided, webSearchConfig, setWebSearchConfig, updateUnsavedConfigs}) => {
     const { state: { featureFlags } } = useContext(HomeContext);
@@ -50,10 +79,10 @@ export const IntegrationsTab: FC<Props> = ({integrations, setIntegrations, integ
         const result = await registerIntegrationSecrets(secrets);
 
         if (result.success) {
-            setSecretsHasChanges(secretsHasChanges.filter((i: string) => i !== name));
-            toast("Successfully registered integration secrets");
+            setSecretsHasChanges((changed) => changed.filter((provider) => provider !== name));
+            toast("Successfully registered connector secrets");
         } else {
-            alert("Unable to register integrations secrets at this time. Please try again later...");
+            alert("Unable to register connector secrets at this time. Please try again later.");
         }
 
         setIsRegisteringSecrets("");
@@ -82,113 +111,123 @@ export const IntegrationsTab: FC<Props> = ({integrations, setIntegrations, integ
         return secrets ? secrets[key] ?? "" : "";    
     }
 
-    return <>
-        {/* Web Search Integration */}
-        {featureFlags.webSearch && <WebSearchIntegration
-            config={webSearchConfig}
-            setConfig={setWebSearchConfig}
-            updateUnsavedConfigs={() => updateUnsavedConfigs(AdminConfigTypes.WEB_SEARCH)}
-        />}
-
-        {integrations && <div className="admin-style-settings-card">
-        <div className="admin-style-settings-card-header">
-            <div className="flex flex-row items-center gap-3 mb-2">
-                <h3 className="admin-style-settings-card-title">OAuth Integrations</h3>
-            </div>
-            <p className="admin-style-settings-card-description">Configure and manage OAuth third-party integrations (Google Drive, Microsoft OneDrive, etc.)</p>
-        </div>
-
-        {Object.entries(integrations).map(([name, integrationList]: [string, Integration[]]) => 
-            <div key={name} className={`ml-4 flex flex-col gap-2 mr-8`}>
-                <br></br>
-                <ExpansionComponent
-                    title={capitalize(name)} 
-                    closedWidget={integrationSecrets[name as IntegrationProviders] ? undefined : <IconPlus size={18}/> }
-                    content={ <div className="flex flex-col gap-6 mr-6 w-full">
-                    <div>
-                    {secretsHasChanges.includes(name) &&
-                        <div className="h-0 ml-[100px]" style={{transform: 'translateY(-46px)'}}>
-                           <button
-                           title={'Register Ops'} disabled={!!isRegisteringSecrets}
-                           className={`px-4 w-[200px] h-[34px] flex-shrink-0 items-center rounded-md border border-neutral-300 dark:border-white/20 px-2 transition-colors duration-200 ${!!isRegisteringSecrets ? "" : "cursor-pointer hover:bg-neutral-200 dark:hover:bg-gray-500/10"}`}
-                           onClick={() => registerIntegrationSecret(name)}
-                       >
-                           {isRegisteringSecrets === name ? "Registering..." : "Register Integration" }
-                           </button>
-                        </div>
-                    }
-                    
-                    <InputsMap
-                        id = {AdminConfigTypes.INTEGRATIONS}
-                        obscure={true}
-                        inputs={ [ {label: 'Tenant ID', key: 'tenant_id', placeholder: `${capitalize(name)} Tenant or Project ID`},
-                                   {label: 'Client ID', key: 'client_id', placeholder: `${capitalize(name)} Client ID`},
-                                    ...(secretsHasChanges.includes(name) ? [{label: 'Client Secret', key: 'client_secret', placeholder: `${capitalize(name)} Client Secret`}] : [])
-                                ]}
-                        state = {{tenant_id:  getClientSecret(name, "tenant_id"),
-                                  client_id: getClientSecret(name, "client_id"),
-                                  ...(secretsHasChanges.includes(name) ? {client_secret: getClientSecret(name, "client_secret")} : {})
-                                }}
-                        inputChanged = {(key:string, value:string) => {
-                            const updated = {...integrationSecrets[name as IntegrationProviders], [key]: value};
-                            setIntegrationSecrets({...integrationSecrets, [name]: updated});
-                            if (!secretsHasChanges.includes(name)) setSecretsHasChanges([...secretsHasChanges, name]);
-                        }}
-                    />
-
-                    {/* Admin Consent Checkbox - Only for Microsoft */}
-                    {name === integrationProviders.Microsoft && (
-                        <div className="ml-4 mt-6 flex flex-col gap-2">
-                            <label className="flex items-center gap-3 cursor-pointer">
-                                <input
-                                    type="checkbox"
-                                    checked={azureAdminConsentProvided}
-                                    onChange={(e) => setAzureAdminConsentProvided(e.target.checked)}
-                                    className="w-4 h-4 rounded border-gray-300 dark:border-gray-600"
-                                />
-                                <span className="text-sm font-medium text-black dark:text-white">
-                                    Admin consent is being provided in Azure for this integration
-                                </span>
-                            </label>
-                            <p className="text-xs text-gray-600 dark:text-gray-400 ml-7">
-                                Enable this if you have configured admin consent for this application in Microsoft Entra ID (formerly Azure AD). This allows users to connect without requiring individual consent prompts.
-                            </p>
-                        </div>
-                    )}
-                    </div>
-
-                    { integrationList.map((integration: Integration) =>
-                        <div id={integration.id} key={integration.id} className={`ml-4 flex flex-row gap-2 `}>  {/* hover:bg-gray-200 dark:hover:bg-[#40414F] */}
-                            <div className="mr-4 ">
-                                <div className="flex items-center mb-2">
-                                {integration.isAvailable && (<IconCheck className="w-5 h-5 mr-2 text-green-500" /> )}
-                                {translateIntegrationIcon(integration.id)} 
-                                <span className="ml-2 text-black dark:text-white font-semibold">{`${getLabel(name)} ${integration.name}`}</span>
-                                </div> 
-                                <p className="text-sm text-gray-600 dark:text-gray-300">{integration.description}</p>
-                            </div>
-
-                            { getClientSecret(name, "client_id") && getClientSecret(name, "client_secret") &&
-                            <button 
-                                className={`w-[160px] max-h-[40px] truncate ml-auto mr-2 mt-2 py-1 px-3 bg-gray-300 dark:bg-gray-600 hover:bg-gray-400 hover:dark:bg-gray-700 rounded transition-colors duration-100 cursor-pointer flex flex-row gap-2 items-center`}
-                                onClick={() => toggleIntegrationAvailability(name, integration.id)}
-                                title={`${integration.name} Integration`}
-                                >
-                                {integration.isAvailable ? <IconX className="text-red-500" size={18}/>
-                                : <IconPlus className="text-blue-400" size={18}/> }
-                                {integration.isAvailable ? 'Remove Support' : 'Support'}
-                                    
-                            </button>}
-
-                        </div>
-
-                    )}
-                </div>}
+    return (
+        <>
+            {featureFlags.webSearch && (
+                <WebSearchIntegration
+                    config={webSearchConfig}
+                    setConfig={setWebSearchConfig}
+                    updateUnsavedConfigs={() => updateUnsavedConfigs(AdminConfigTypes.WEB_SEARCH)}
                 />
-                <br className="mb-4"></br>
-            </div>
-        )}
-    </div>}
-    </>
+            )}
 
-}
+            {integrations && (
+                <div className="rounded-xl border border-[--border-subtle] bg-[--bg-raised] p-5">
+                    <h3 className="mb-1 text-sm font-semibold text-[--text-primary]">OAuth Connectors</h3>
+                    <p className="mb-4 text-xs leading-relaxed text-[--text-secondary]">
+                        Configure OAuth connectors for services such as Google Drive and Microsoft OneDrive.
+                    </p>
+                    <div className="flex flex-col gap-3">
+                        {Object.entries(integrations).map(([name, integrationList]) => {
+                            const provider = name as IntegrationProviders;
+                            const providerName = capitalize(name);
+                            const secretsChanged = secretsHasChanges.includes(name);
+                            const clientId = getClientSecret(name, "client_id");
+                            const clientSecret = getClientSecret(name, "client_secret");
+
+                            return (
+                                <ConnectorProviderSection
+                                    key={name}
+                                    name={providerName}
+                                    configured={!!integrationSecrets[provider]}
+                                >
+                                    <InputsMap
+                                        id={`${name}-connector`}
+                                        obscure={true}
+                                        inputs={[
+                                            { label: 'Tenant ID', key: 'tenant_id', placeholder: `${providerName} Tenant or Project ID` },
+                                            { label: 'Client ID', key: 'client_id', placeholder: `${providerName} Client ID` },
+                                            ...(secretsChanged ? [
+                                                { label: 'Client Secret', key: 'client_secret', placeholder: `${providerName} Client Secret` },
+                                            ] : []),
+                                        ]}
+                                        state={{
+                                            tenant_id: getClientSecret(name, "tenant_id"),
+                                            client_id: clientId,
+                                            ...(secretsChanged ? { client_secret: clientSecret } : {}),
+                                        }}
+                                        inputChanged={(key, value) => {
+                                            const updated = { ...integrationSecrets[provider], [key]: value };
+                                            setIntegrationSecrets({ ...integrationSecrets, [name]: updated });
+                                            if (!secretsChanged) setSecretsHasChanges([...secretsHasChanges, name]);
+                                        }}
+                                    />
+
+                                    {secretsChanged && (
+                                        <button
+                                            type="button"
+                                            disabled={!!isRegisteringSecrets}
+                                            className={`${connectorActionClass} mt-3`}
+                                            onClick={() => registerIntegrationSecret(name)}
+                                        >
+                                            {isRegisteringSecrets === name ? "Registering..." : "Register Connector"}
+                                        </button>
+                                    )}
+
+                                    {provider === integrationProviders.Microsoft && (
+                                        <div className="mt-6 flex flex-col gap-2">
+                                            <label className="flex cursor-pointer items-center gap-3 text-sm font-medium text-[--text-primary]">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={azureAdminConsentProvided}
+                                                    onChange={(e) => setAzureAdminConsentProvided(e.target.checked)}
+                                                    className="h-4 w-4 rounded border-[--border-subtle] accent-[--accent]"
+                                                />
+                                                Admin consent is being provided in Azure for this connector
+                                            </label>
+                                            <p className="ml-7 text-xs text-[--text-secondary]">
+                                                Enable this if you have configured admin consent for this application in Microsoft Entra ID (formerly Azure AD). This allows users to connect without requiring individual consent prompts.
+                                            </p>
+                                        </div>
+                                    )}
+
+                                    <div className="mt-4 flex flex-col divide-y divide-[--border-subtle]">
+                                        {integrationList.map((integration) => {
+                                            const connectorName = `${getLabel(name)} ${integration.name}`;
+                                            return (
+                                                <div id={integration.id} key={integration.id} className="flex flex-wrap items-start justify-between gap-2 py-3">
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="mb-1 flex items-center gap-2 text-sm font-semibold text-[--text-primary]">
+                                                            {integration.isAvailable && <IconCheck size={18} className="text-green-500" aria-hidden="true" />}
+                                                            {translateIntegrationIcon(integration.id)}
+                                                            <span>{connectorName}</span>
+                                                        </div>
+                                                        <p className="text-sm text-[--text-secondary]">{integration.description}</p>
+                                                    </div>
+
+                                                    {clientId && clientSecret && (
+                                                        <button
+                                                            type="button"
+                                                            className={connectorActionClass}
+                                                            onClick={() => toggleIntegrationAvailability(name, integration.id)}
+                                                            title={`${integration.isAvailable ? 'Remove support for' : 'Support'} ${connectorName} connector`}
+                                                        >
+                                                            {integration.isAvailable
+                                                                ? <IconX size={16} className="text-[--text-error]" aria-hidden="true" />
+                                                                : <IconPlus size={16} className="text-[--accent]" aria-hidden="true" />}
+                                                            {integration.isAvailable ? 'Remove Support' : 'Support'}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </ConnectorProviderSection>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+        </>
+    );
+};
