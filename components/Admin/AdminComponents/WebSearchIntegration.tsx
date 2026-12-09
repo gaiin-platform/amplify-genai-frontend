@@ -4,7 +4,8 @@
  * Allows admins to configure a shared web search API key for all users.
  */
 
-import { FC, useState } from 'react';
+import { FC, useId, useState } from 'react';
+import { SelectControl } from '@/components/NewUI/shared/FormControls';
 import Checkbox from '@/components/ReusableComponents/CheckBox';
 import {
     IconSearch,
@@ -42,6 +43,7 @@ export const WebSearchIntegration: FC<Props> = ({ config, setConfig, updateUnsav
     // Bedrock AgentCore gateway configuration
     const [gatewayUrl, setGatewayUrl] = useState('');
     const [authMode, setAuthMode] = useState<AgentCoreAuthMode>('user_token');
+    const authModeId = useId();
     const [tokenUrl, setTokenUrl] = useState('');
     const [clientId, setClientId] = useState('');
     const [scope, setScope] = useState('');
@@ -374,18 +376,18 @@ export const WebSearchIntegration: FC<Props> = ({ config, setConfig, updateUnsav
                                             </div>
 
                                             <div>
-                                                <label className="block text-sm font-medium text-black dark:text-white mb-1">
+                                                <label htmlFor={authModeId} className="mb-1 block text-[13px] font-medium text-[--text-primary]">
                                                     Authentication mode
                                                 </label>
-                                                <select
+                                                <SelectControl
+                                                    id={authModeId}
                                                     value={authMode}
                                                     onChange={e => setAuthMode(e.target.value as AgentCoreAuthMode)}
-                                                    className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-neutral-800 text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                                                 >
                                                     <option value="user_token">Forward each user&apos;s sign-in (recommended)</option>
                                                     <option value="oauth">OAuth client credentials</option>
                                                     <option value="bearer">Static bearer token</option>
-                                                </select>
+                                                </SelectControl>
                                             </div>
 
                                             {authMode === 'user_token' && (

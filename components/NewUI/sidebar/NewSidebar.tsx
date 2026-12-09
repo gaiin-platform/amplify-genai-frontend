@@ -22,6 +22,8 @@ import {
   IconLayoutGridAdd,
   IconClock,
   IconPlus,
+  IconBolt,
+  IconChevronDown,
   IconArrowUpRight,
   IconAdjustmentsHorizontal,
   IconBooks,
@@ -65,6 +67,7 @@ import {
   isBlankPlaceholderConversation,
 } from '@/components/NewUI/shared/chatFilters';
 import { useStableFeatureFlags } from '@/components/NewUI/shared/useStableFeatureFlags';
+import { NEW_CHAT_ACTIONS_KEY } from '@/components/NewUI/shared/conversationConnectorActions';
 import { useNotebookFeatureFlag } from '@/components/NewUI/shared/notebookFeatureFlag';
 import { NewSettingsModal } from '@/components/NewUI/settings/NewSettingsModal';
 import {
@@ -249,6 +252,11 @@ export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username })
   // state is `{}` until the /feature_flags fetch resolves (and stays `{}` if it fails),
   // which used to make the gated nav rows appear and disappear across refreshes.
   const featureFlags = useStableFeatureFlags();
+  const startChatWithActions = () => {
+    sessionStorage.setItem(NEW_CHAT_ACTIONS_KEY, 'true');
+    window.dispatchEvent(new CustomEvent('openArtifactsTrigger', { detail: { isOpen: false } }));
+    handleNewConversation({ prompt: buildPromptWithInstruction(DEFAULT_SYSTEM_PROMPT) });
+  };
   const notebookEnabled = useNotebookFeatureFlag();
 
   const [isOpen, setIsOpen] = useState(() => {
@@ -822,6 +830,7 @@ export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username })
             'New chat',
             <IconPlus size={18} />,
           )}
+          {featureFlags.actionSets && iconBtn(startChatWithActions, 'New chat with actions', <IconBolt size={18} />)}
 
           {/* Nav — same list, order and gating as the expanded sidebar (navItems is
               already filtered by feature flags + visibility, Customize always present) */}
@@ -877,7 +886,7 @@ export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username })
 
         {/* 2. Nav actions */}
         <div className="flex flex-col gap-[2px] px-[10px] pb-2 flex-shrink-0">
-          {/* New Chat button */}
+          <div className="relative flex items-center gap-1">
           <button
             onClick={() => {
               window.dispatchEvent(new CustomEvent('openArtifactsTrigger', { detail: { isOpen: false }}));
@@ -895,6 +904,24 @@ export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username })
             <IconPlus size={16} className="flex-shrink-0" />
             <span className="flex-1 text-left">New chat</span>
           </button>
+          {featureFlags.actionSets && (
+            <details className="relative shrink-0">
+              <summary aria-label="New chat options" title="New chat options"
+                className="flex h-9 w-8 cursor-pointer list-none items-center justify-center rounded-lg text-[--text-muted] hover:bg-[--bg-hover] [&::-webkit-details-marker]:hidden">
+                <IconChevronDown size={15} />
+              </summary>
+              <div className="absolute right-0 top-10 z-20 w-40 rounded-lg border border-[--border-subtle] bg-[--bg-raised] p-1 shadow-lg">
+                <button className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-[13px] text-[--text-primary] hover:bg-[--bg-hover]"
+                  type="button" onClick={(event) => {
+                    event.currentTarget.closest('details')?.removeAttribute('open');
+                    startChatWithActions();
+                  }}>
+                  <IconBolt size={15} />Actions
+                </button>
+              </div>
+            </details>
+          )}
+          </div>
 
           {/* Primary nav items */}
           <div className="flex flex-col gap-[2px]">

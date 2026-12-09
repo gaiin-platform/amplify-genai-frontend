@@ -88,7 +88,10 @@ import { isRealAssistant } from '@/components/NewUI/shared/useConversationAssist
 import { getUserDefaultModelId, USER_DEFAULT_MODEL_CHANGED_EVENT } from '@/components/NewUI/shared/userDefaultModel';
 import { getUserDefaultEffort, USER_DEFAULT_EFFORT_CHANGED_EVENT } from '@/components/NewUI/shared/userDefaultEffort';
 import { maxTokensForRequest } from '@/components/NewUI/shared/outputTokenBudget';
-import { CONVERSATION_CONNECTOR_ACTIONS_KEY } from '@/components/NewUI/shared/conversationConnectorActions';
+import { CONVERSATION_CONNECTOR_ACTIONS_KEY, NEW_CHAT_ACTIONS_KEY } from '@/components/NewUI/shared/conversationConnectorActions';
+import { getConversationChatTools, toggleManualChatTool, withConversationChatTools, type ManualChatTool } from '@/components/NewUI/shared/conversationChatTools';
+import { useChatActionSendGate } from '@/components/NewUI/shared/useChatActionSendGate';
+import { useSavedChatContext } from '@/components/NewUI/shared/useSavedChatContext';
 import {
   CONVERSATION_WORKFLOW_KEY,
   type ConversationWorkflow,
@@ -627,6 +630,24 @@ export const NewHome: React.FC = () => {
   }, []);
 
   const [selectedActions, setSelectedActions] = useState<SelectedAction[]>([]);
+  const savedContext = useSavedChatContext(page === 'chat' ? selectedConversation : null, handleUpdateSelectedConversation);
+  const [actionsDialog, setActionsDialog] = useState<'browse' | 'configure' | null>(null);
+  useEffect(() => {
+    if (page === 'chat' && sessionStorage.getItem(NEW_CHAT_ACTIONS_KEY)) {
+      sessionStorage.removeItem(NEW_CHAT_ACTIONS_KEY);
+      setActionsDialog('browse');
+    }
+  }, [page, selectedConversation?.id]);
+  const [draftChatTools, setDraftChatTools] = useState<ManualChatTool[]>([]);
+  const draftConversation = page === 'chat' ? selectedConversation : null;
+  const selectedChatTools = draftConversation ? getConversationChatTools(draftConversation) : draftChatTools;
+  const toggleChatTool = (tool: ManualChatTool) => {
+    if (draftConversation) {
+      handleUpdateSelectedConversation(withConversationChatTools(draftConversation, toggleManualChatTool(selectedChatTools, tool)));
+    } else {
+      setDraftChatTools((current) => toggleManualChatTool(current, tool));
+    }
+  };
   const selectedActionsRef = useRef(selectedActions);
   selectedActionsRef.current = selectedActions;
   // A chat carries a workflow OR connector actions, never both: attaching one detaches the other.
@@ -650,10 +671,15 @@ export const NewHome: React.FC = () => {
 
 
   // ── Send ──────────────────────────────────────────────────────────────────
-  const handleSend = (markdown: string) => {
+  const sendWithActions = (selectedActions: SelectedAction[], markdown = '') => {
     const trimmed = markdown.trim();
     const readyAttachments = uiAttachments.filter((a) => a.status !== 'failed');
     if (!trimmed && readyAttachments.length === 0) return;
+    const contextBlock = savedContext.getBlockReason();
+    if (contextBlock) {
+      toast.error(contextBlock);
+      return false;
+    }
     // Enter calls this directly, bypassing the Send button's canSend gate. An
     // attachment's S3 key exists before its upload finishes, so sending now would
     // reference a file that isn't in S3 yet (the backend then hits NoSuchKey and
@@ -873,7 +899,7 @@ export const NewHome: React.FC = () => {
       // { field: 'selectedConversation', value: convBase } atomically.
       // ConversationComposer's sync effects on model.id and data.reasoningLevel
       // will immediately see the user's landing-page choices.
-      handleUpdateSelectedConversation(convBase);
+      handleUpdateSelectedConversation(withConversationChatTools(convBase, selectedChatTools));
 
       composerRef.current?.clear();
       setHasContent(false);
@@ -883,7 +909,8 @@ export const NewHome: React.FC = () => {
       thumbUrlsRef.current = {};
       return;
     }
-    handleNewConversation({
+    handleNewConversation(withConversationChatTools({
+      ...savedContext.draft,
       prompt: buildPromptWithInstruction(DEFAULT_SYSTEM_PROMPT),
       ...(selectedModelId && availableModels[selectedModelId]
         ? { model: availableModels[selectedModelId] }
@@ -892,9 +919,8 @@ export const NewHome: React.FC = () => {
       // off `selectedConversation.data?.reasoningLevel` (:629-644) and turns it
       // into `options.reasoningLevel` / `disableReasoning`. Set it here or the
       // picker is decorative and the backend applies its own default.
-      // ConversationViewShell's applyWebSearch spreads `conversation.data`, so
-      // this survives the web-search/skills write that follows.
       data: {
+        ...savedContext.draft.data,
         reasoningLevel: selectedEffort,
         [CONVERSATION_CONNECTOR_ACTIONS_KEY]: selectedActions,
         ...(selectedWorkflowRef.current ? { [CONVERSATION_WORKFLOW_KEY]: selectedWorkflowRef.current } : {}),
@@ -916,7 +942,9 @@ export const NewHome: React.FC = () => {
       // silently detaches the assistant the user tagged on this composer — the
       // chip disappeared and the first message was sent as a plain chat.
       ...(activeAssistant ? { assistant: activeAssistant } : {}),
-    });
+    }, selectedChatTools));
+    setDraftChatTools([]);
+    savedContext.clearDraft();
     composerRef.current?.clear();
     setHasContent(false);
     setAttachedDocs([]);
@@ -925,12 +953,14 @@ export const NewHome: React.FC = () => {
     Object.values(thumbUrlsRef.current).forEach((u) => URL.revokeObjectURL(u));
     thumbUrlsRef.current = {};
   };
+  const handleSend = useChatActionSendGate(selectedActions, selectedConversation?.id, () => composerRef.current?.getValue(), sendWithActions);
 
   // Send enabled when text OR at least one ready attachment (spec §1)
   const allUploaded = uiAttachments.every(
     (a) => a.status !== 'uploading',
   );
   const canSend = (hasContent || uiAttachments.some((a) => a.status === 'ready')) && allUploaded;
+  const savedContextBlock = savedContext.getBlockReason();
 
   // Wire openNewUISettingsSection event (dispatched by AttachMenu connectors/skills)
   useEffect(() => {
@@ -1105,8 +1135,9 @@ export const NewHome: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             {/* Left: ⊕ attach menu + active chips */}
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <AttachMenu
+                savedContext={savedContext}
                 isNewChat
                 onAddFiles={() => fileInputRef.current?.click()}
                 onAddFromLibrary={attachLibraryFiles}
@@ -1114,6 +1145,10 @@ export const NewHome: React.FC = () => {
                 onAddIntegrationFile={(file) => addFileToRail(file)}
                 selectedActions={selectedActions}
                 onActionsChange={updateSelectedActions}
+                selectedChatTools={selectedChatTools}
+                onToggleChatTool={toggleChatTool}
+                actionsDialog={actionsDialog}
+                onActionsDialogChange={setActionsDialog}
                 selectedSkillIds={selectedSkillIds}
                 onSkillIdsChange={updateSelectedSkillIds}
                 selectedWorkflow={selectedWorkflow}
@@ -1123,20 +1158,26 @@ export const NewHome: React.FC = () => {
               />
 
               {/* Active toggle chips */}
-              <AttachMenuChips
-                assistantName={activeAssistantName}
-                onRemoveAssistant={() => dispatch({ field: 'selectedAssistant', value: DEFAULT_ASSISTANT })}
-                selectedActions={selectedActions}
-                onRemoveActions={() => setSelectedActions([])}
-                selectedSkillIds={selectedSkillIds}
-                onRemoveSkills={() => updateSelectedSkillIds([])}
-                selectedWorkflow={selectedWorkflow}
-                onRemoveWorkflow={() => updateSelectedWorkflow(null)}
-              />
+              <div className="flex min-w-0 items-center gap-2 overflow-x-auto [scrollbar-width:thin]">
+                <AttachMenuChips
+                  savedContext={savedContext}
+                  assistantName={activeAssistantName}
+                  onRemoveAssistant={() => dispatch({ field: 'selectedAssistant', value: DEFAULT_ASSISTANT })}
+                  selectedActions={selectedActions}
+                  onRemoveActions={() => updateSelectedActions([])}
+                  onConfigureActions={() => setActionsDialog('configure')}
+                  selectedChatTools={selectedChatTools}
+                  onToggleChatTool={toggleChatTool}
+                  selectedSkillIds={selectedSkillIds}
+                  onRemoveSkills={() => updateSelectedSkillIds([])}
+                  selectedWorkflow={selectedWorkflow}
+                  onRemoveWorkflow={() => updateSelectedWorkflow(null)}
+                />
+              </div>
             </div>
 
             {/* Right: send button + model picker at the composer edge */}
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <ModelPicker
                 selectedModelId={selectedModelId}
                 selectedEffort={selectedEffort}
@@ -1155,7 +1196,9 @@ export const NewHome: React.FC = () => {
 
               {canSend && (
                 <button
-                  className="flex h-[32px] w-[32px] items-center justify-center rounded-[8px]"
+                  type="button"
+                  disabled={!!savedContextBlock}
+                  className="flex h-[32px] w-[32px] items-center justify-center rounded-[8px] disabled:opacity-50"
                   style={{
                     background: 'var(--accent)',
                     color: 'var(--accent-fg)',
@@ -1163,7 +1206,7 @@ export const NewHome: React.FC = () => {
                   }}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => { const md = composerRef.current?.getValue() ?? ''; handleSend(md); }}
-                  title="Send (Enter)"
+                  title={savedContextBlock || 'Send (Enter)'}
                   aria-label="Send message"
                 >
                   <IconArrowUp size={18} strokeWidth={2.5} />
