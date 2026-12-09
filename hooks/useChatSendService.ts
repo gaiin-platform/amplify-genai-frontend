@@ -12,6 +12,7 @@ import { ReservedTags } from "@/types/tags";
 import { deepMerge } from "@/utils/app/state";
 import toast from "react-hot-toast";
 import { OutOfOrderResults } from "@/utils/app/outOfOrder";
+import { createStreamUpdateCoalescer } from "@/utils/app/streamUpdateCoalescer";
 import { condenseForConversationHistory, conversationWithCompressedMessages, isRemoteConversation, remoteForConversationHistory, saveConversations, upsertConversationEntry } from "@/utils/app/conversation";
 import { getHook } from "@/utils/app/chathooks";
 import { AttachedDocument } from "@/types/attacheddocument";
@@ -1087,6 +1088,12 @@ export function useSendService() {
 
 
                         const eventOrderingMgr = new OutOfOrderResults();
+                        // Streamed snapshots of the conversation go out at most once per interval. Each read
+                        // loop flushes when it ends, so no pending snapshot can land after the dispatches
+                        // that follow and overwrite them.
+                        const streamUpdates = createStreamUpdateCoalescer<Conversation>({
+                            dispatch: (conversation) => homeDispatch({ field: 'selectedConversation', value: conversation }),
+                        });
 
                         while (!done) {
                             try {
@@ -1149,11 +1156,17 @@ export function useSendService() {
                                     ...updatedConversation,
                                     messages: updatedMessages,
                                 };
-                                homeDispatch({
-                                    field: 'selectedConversation',
-                                    value: updatedConversation,
-                                });
+                                streamUpdates.push(updatedConversation);
                             } catch (error: any) {
+                                if (controller.signal.aborted) {
+                                    // A stop keeps what was on screen when it was pressed: a snapshot that is still
+                                    // waiting is dropped, and the conversation is saved as it was last dispatched.
+                                    updatedConversation = streamUpdates.lastDispatched() ?? updatedConversation;
+                                    streamUpdates.dispose();
+                                } else {
+                                    // Any other read error dispatches the last snapshot before the save below.
+                                    streamUpdates.flush();
+                                }
                                 console.error(`❌ [STREAM] Error name: ${error?.name}, message: ${error?.message}`);
                                 console.error(`❌ [STREAM] Error stack:`, error?.stack);
 
@@ -1175,6 +1188,7 @@ export function useSendService() {
                                 return;
                             }
                         }
+                        streamUpdates.flush();
 
                         // Tool execution is handled by the backend for most tools
                         // For MCP tools, we handle execution client-side since MCP servers run locally
@@ -1435,11 +1449,9 @@ export function useSendService() {
                                         ...updatedConversation,
                                         messages: streamedMessages,
                                     };
-                                    homeDispatch({
-                                        field: 'selectedConversation',
-                                        value: updatedConversation,
-                                    });
+                                    streamUpdates.push(updatedConversation);
                                 }
+                                streamUpdates.flush();
 
                                 // Loop to handle multiple rounds of MCP tool calls
                                 // This allows unlimited tool call chains (e.g., install → create → execute → ...)
@@ -1628,8 +1640,9 @@ export function useSendService() {
                                             });
                                         updatedConversation = { ...updatedConversation, messages: streamedMsgs };
                                         currentMessages = streamedMsgs;
-                                        homeDispatch({ field: 'selectedConversation', value: updatedConversation });
+                                        streamUpdates.push(updatedConversation);
                                     }
+                                    streamUpdates.flush();
 
                                     continuationText = nextText;
                                     // Loop will continue if currentState.mcpToolCalls was populated by continuationMetaHandler
@@ -1662,6 +1675,11 @@ export function useSendService() {
                                 cleanupHomeState();
                                 resolve(continuationText);
                             } catch (error) {
+                                if (controller.signal.aborted) {
+                                    streamUpdates.dispose();
+                                } else {
+                                    streamUpdates.flush();
+                                }
                                 console.error("[MCP] Continuation request failed:", error);
                                 cleanupHomeState();
                                 resolve(text);

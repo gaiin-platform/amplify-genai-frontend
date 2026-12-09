@@ -348,10 +348,9 @@ export const Chat = memo(({stopConversationRef, newUi = false}: Props) => {
         };
 
         const [isIntegrationsOpen, setIsIntegrationsOpen] = useState<boolean>(false);
-        const [selectedConversationState, setSelectedConversationState] = useState<Conversation | undefined>(selectedConversation);
+        const selectedConversationState = selectedConversation;
 
         useEffect(() => {
-            setSelectedConversationState(selectedConversation);
             // Only sync the conversation model to selectedModelId when the active assistant
             // does NOT enforce a model — otherwise the assistant's enforced model takes priority.
             const enforcedAstModel = availableAstModelId(selectedAssistant?.definition?.data?.model);
