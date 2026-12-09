@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { IconCaretDown, IconCaretRight } from '@tabler/icons-react';
 import {
     IconAperture,
@@ -24,7 +24,6 @@ interface PromptStatusProps {
 
 export const PromptStatus: React.FC<PromptStatusProps> = ({ status }) => {
     const [detailsOpen, setDetailsOpen] = useState(true);
-    const [animationFrame, setAnimationFrame] = useState(0);
     
     // Get logo source for assistant icon background
     const config = getWhiteLabelConfig();
@@ -33,15 +32,6 @@ export const PromptStatus: React.FC<PromptStatusProps> = ({ status }) => {
         : '/sparc_folds.png';
 
     //status.animated = true;
-
-    useEffect(() => {
-        if (status.animated) {
-            const interval = setInterval(() => {
-                setAnimationFrame(prev => (prev + 1) % 60);
-            }, 50);
-            return () => clearInterval(interval);
-        }
-    }, [status.animated]);
 
     const getLeadingComponent = (status: Status) => {
         if (status.inProgress) {
@@ -99,14 +89,13 @@ export const PromptStatus: React.FC<PromptStatusProps> = ({ status }) => {
         return (
           <div className="absolute inset-0 overflow-hidden pointer-events-none">
 
-              {/* Animated wave */}
+              {/* Animated wave: a 5px bob over 3s, close to a sine, each bar half a second ahead of the previous one */}
               {Array(8).fill(null).map((_, i) => (
                 <div
                   key={`wave-${i}`}
                   className="absolute bottom-0 left-0 w-full h-1 bg-gradient-to-r from-blue-400 to-purple-500 opacity-30"
                   style={{
-                      transform: `translateY(${Math.sin((animationFrame + i * 10) * 0.1) * 5}px)`,
-                      transition: 'transform 0.2s ease-in-out'
+                      animation: `promptStatusWave 3s linear ${-i * 0.5}s infinite`
                   }}
                 />
               ))}
@@ -173,6 +162,14 @@ export const PromptStatus: React.FC<PromptStatusProps> = ({ status }) => {
               @keyframes promptStatusRipple {
                   0% { transform: scale(0.8); opacity: 0.5; }
                   100% { transform: scale(2); opacity: 0; }
+              }
+
+              @keyframes promptStatusWave {
+                  0% { transform: translateY(0); animation-timing-function: ease-out; }
+                  25% { transform: translateY(5px); animation-timing-function: ease-in; }
+                  50% { transform: translateY(0); animation-timing-function: ease-out; }
+                  75% { transform: translateY(-5px); animation-timing-function: ease-in; }
+                  100% { transform: translateY(0); }
               }
           `}</style>
       </>
