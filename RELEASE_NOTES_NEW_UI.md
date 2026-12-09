@@ -93,9 +93,11 @@ The New UI is off until `newUi` is on. The backend serves the flag, so the backe
 | `availability.webSearch` | on | Web search. |
 | `availability.codeInterpreter` | on | Code interpreter. |
 | `allowClassicUiSwitch` | on | Whether users may use the Classic UI. |
-| `routingEnabled` | off | Automatic model routing for ordinary chat (not network routing). |
+| `routingEnabled` | on | Automatic feature routing for ordinary chat. A saved `false` stays off. |
 | `routingModelId` | empty | Model the router uses; empty uses the built-in default. |
 | `announcement` | none | Site-wide banner (message up to 500 characters in the Admin UI, optional expiry, users can dismiss it). |
+
+**Automatic Ordinary-Chat Routing is on by default.** Open **Admin panel → Deployment** and scroll down to find it. If your deployment already saved `routingEnabled: false`, it stays off until an admin turns it on. While routing is off, users can choose Web search, Artifacts, and Code interpreter from the New UI attach menu when those tools are available.
 
 **Behavior changes admins will notice**
 - **Prompt highlighter and memory default to OFF** when no `deploymentFeatures` record exists, including on existing deployments. Turn them on in Admin, Deployment if you want them.
@@ -123,13 +125,12 @@ White-label settings are `NEXT_PUBLIC_*` variables. Next.js copies them into the
 | `NEXT_PUBLIC_CUSTOM_LOGO` | A **filename** (no folder, no `/`) of a file in `public/logos/`. Used in the sidebar, the home greeting and the login page. Falls back to the stock Amplify mark, then to a one-letter tile. Square or icon-style logos look best (24 px sidebar, 40 px home, about 58 px login); wide logos are scaled, not stretched. |
 | `NEXT_PUBLIC_BRAND_NAME` | Sidebar wordmark, login heading ("Welcome to ..."), startup message, logo alt text, iOS home-screen title and the "... Helper" names. Default in the New UI: `Amplify` (the Classic UI default is `Amplify GenAI`). |
 | `NEXT_PUBLIC_DEFAULT_THEME` | First-visit theme (`light` or `dark`). A user's saved choice wins. |
-| `NEXT_PUBLIC_ORGANIZATION_NAME` | **New.** Set it on any deployment that is not run by Vanderbilt. It removes Vanderbilt policy text, links and contact details from the Amplify Helper's in-app guide. |
+| `NEXT_PUBLIC_ORGANIZATION_NAME` | Optional organization name in the Amplify Helper introduction. |
 
 Must know:
 - **Colors are different in the New UI.** The `--color-primary-*` variables from the Classic UI do nothing here. Edit `--accent`, `--accent-fg`, the `--bg-*` and `--text-*` tokens at the top of `styles/globals.css`, once in `:root` (light) and once in `.dark`. Details: `docs/WHITE_LABEL.md`.
-- **Amplify Helper prompt.** If you enable the `amplifyHelper` flag on a white-labeled deployment, replace the default prompt in **Admin, System Prompts, Amplify Helper**. The backend's built-in default names Vanderbilt and `amplify@vanderbilt.edu`, and the text box in the Admin panel starts with that default.
+- **Documentation and support.** The Helper guide and built-in prompt are organization-neutral. Set **Documentation URL** under **Admin Panel → Application Variables** and **Support Email** under **Configurations** to show those links. Use **Admin Panel → System Prompts → Amplify Helper** to add deployment-specific guidance.
 - **Not rebranded**: product terms such as "Amplify Groups", messages saying users must have "signed in to Amplify", and the default chat system prompt ("You are Amplify..."). You can change the chat prompt in System Prompts.
-- With none of these set, the output is the same as before.
 
 ### Build and run a branded image
 

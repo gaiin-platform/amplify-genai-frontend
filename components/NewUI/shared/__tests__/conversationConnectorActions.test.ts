@@ -2,10 +2,34 @@ import { describe, expect, it } from 'vitest';
 import {
   CONVERSATION_CONNECTOR_ACTIONS_KEY,
   getConfiguredToolsForActions,
+  getActionBindingIssues,
   getConversationConnectorActions,
   withConversationConnectorActions,
 } from '@/components/NewUI/shared/conversationConnectorActions';
 import type { SelectedAction } from '@/components/NewUI/shared/AttachMenu';
+
+const boundAction = (id: string, value?: string): SelectedAction => ({
+  fnId: id,
+  name: id,
+  ops: [{
+    name: 'getResults',
+    operation: { parameters: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 10 } } } },
+    ...(value !== undefined ? { parameters: { limit: { mode: 'manual', value } } } : {}),
+  }],
+});
+
+it('sends a single operation and keeps manual values when selected composites overlap', () => {
+  const selected = [boundAction('first'), boundAction('second', '4')];
+  expect(getConfiguredToolsForActions(selected)).toEqual([expect.objectContaining({
+    parameters: { limit: { mode: 'manual', value: '4' } },
+  })]);
+  expect(getActionBindingIssues(selected)).toEqual([]);
+  expect(getActionBindingIssues([...selected, boundAction('third', '8')])[0]).toContain('different manual value');
+});
+
+it('blocks manual values that no longer match the operation schema', () => {
+  expect(getActionBindingIssues([boundAction('saved set', '20')])[0]).toContain('at most 10');
+});
 
 const action = (fnId: string, name = fnId): SelectedAction => ({
   fnId,
