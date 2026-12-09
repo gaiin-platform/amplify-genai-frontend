@@ -1465,6 +1465,15 @@ export const NewSettingsModal: FC<NewSettingsModalProps> = ({ onClose, openToSec
   // Flat item list (includes admin when applicable)
   const allNavItems: NavItem[] = navGroups.flatMap((g) => g.items);
 
+  // Move focus into the modal when it opens (and when it comes back from the admin panel).
+  // This must NOT live in the key-handler effect below: that effect re-runs whenever `onClose`
+  // or `requestLeave` change identity (NewSidebar passes an inline `onClose`, so any sidebar
+  // re-render does it), and each re-run would pull focus out of the field being typed in.
+  useEffect(() => {
+    if (showAdminUI) return;
+    panelRef.current?.focus();
+  }, [showAdminUI]);
+
   // Focus trap + Escape to close
   useEffect(() => {
     // While the admin panel is open this modal is not rendered at all — NewAdminModal
@@ -1472,9 +1481,6 @@ export const NewSettingsModal: FC<NewSettingsModalProps> = ({ onClose, openToSec
     // alongside admin's own handler and close BOTH modals, silently discarding admin's
     // unsaved-changes confirm (its "Cancel" would be ignored).
     if (showAdminUI) return;
-
-    // Move focus into the modal on open
-    panelRef.current?.focus();
 
     const FOCUSABLE = [
       'a[href]',
