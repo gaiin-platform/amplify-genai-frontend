@@ -109,3 +109,82 @@ export const findRestorableConversation = (
 
   return count === undefined ? ({ ...match, messages: [] } as Conversation) : match;
 };
+
+// ── "The user has taken over" signal ─────────────────────────────────────────
+//
+// The restore fires after async data (history, `availableModels`) lands, which can be
+// seconds after the page is usable. By then the user may already be in a new chat, in
+// another conversation, or typing. Once any of that has happened the app must never move
+// them on its own, so the places that represent user intent call `markUserInteraction`
+// and `LastChatRestore` checks `hasUserInteracted` before (and while) restoring.
+//
+// Module-level on purpose: it is "per page load", the same lifetime as the restore, and
+// it needs no provider so composers can set it without new context plumbing.
+
+let userInteracted = false;
+let restoreScopeDepth = 0;
+
+/**
+ * Record that the user started a chat, picked a conversation, or typed. A no-op inside
+ * `runAsRestore`, so the restore's own `handleSelectConversation` call is not mistaken
+ * for the user.
+ */
+export const markUserInteraction = (): void => {
+  if (restoreScopeDepth === 0) userInteracted = true;
+};
+
+export const hasUserInteracted = (): boolean => userInteracted;
+
+/** True while the synchronous part of a restore-initiated selection is running. */
+export const isRestoreScope = (): boolean => restoreScopeDepth > 0;
+
+/** Run the restore's selection so that it does not count as user interaction. */
+export const runAsRestore = <T>(fn: () => T): T => {
+  restoreScopeDepth += 1;
+  try {
+    return fn();
+  } finally {
+    restoreScopeDepth -= 1;
+  }
+};
+
+/** Test hook: a page load starts with no interaction. */
+export const resetUserInteraction = (): void => {
+  userInteracted = false;
+  restoreScopeDepth = 0;
+};
+
+// ── Latest-request guard ─────────────────────────────────────────────────────
+
+/**
+ * Lets an async "select this conversation" ignore its result when something newer
+ * (another selection, a new chat) happened while it was awaiting a download.
+ */
+export interface LatestRequestTracker {
+  /** Start a request; it stays current until the next `begin` or `supersede`. */
+  begin: () => number;
+  /** Invalidate every request in flight without starting a new one. */
+  supersede: () => void;
+  isCurrent: (token: number) => boolean;
+}
+
+export const createLatestRequestTracker = (): LatestRequestTracker => {
+  let latest = 0;
+  return {
+    begin: () => ++latest,
+    supersede: () => {
+      latest += 1;
+    },
+    isCurrent: (token) => token === latest,
+  };
+};
+
+/**
+ * Should an async selection drop its result? Yes when a newer selection / new chat began
+ * while it awaited, or, for the restore's own selection, when the user took over meanwhile.
+ */
+export const isSelectionStale = (
+  tracker: LatestRequestTracker,
+  token: number,
+  fromRestore: boolean,
+): boolean => !tracker.isCurrent(token) || (fromRestore && hasUserInteracted());
