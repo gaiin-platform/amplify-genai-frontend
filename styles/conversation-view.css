@@ -1235,6 +1235,18 @@
   display: none !important;
 }
 
+/* While NewUIMessageEditor is open it is its own card (composer styling), so the
+   shrink-to-fit bubble around it gives up its fill and padding and spans the
+   column. The extra :has() class out-ranks the bubble rule above; classic's
+   UserMessageEditor has no .new-ui-message-editor and keeps the bubble. */
+[data-new-ui="true"] .enhanced-chat-message.user-message #chatHover:has(.new-ui-message-editor) {
+  width: 100% !important;
+  max-width: 100% !important;
+  background-color: transparent !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+}
+
 /* ── User markdown host: inherit bubble sizing ───────────────────────────── */
 [data-new-ui="true"] .new-ui-user-md-host {
   width: 100%;

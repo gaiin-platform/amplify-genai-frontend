@@ -18,6 +18,9 @@
  *   warning → confirm button is amber
  *   neutral → confirm button is --accent blue
  *
+ * Three outcomes: pass `secondaryLabel` + `onSecondary` for a middle action
+ * (Cancel · secondary · confirm), e.g. the "Save a Copy of the Conversation?" prompt.
+ *
  * Accessibility (wiki §9 rules 12/13):
  *   • role="dialog" aria-modal="true" aria-labelledby on panel
  *   • Focus trap (Tab / Shift-Tab cycles within panel)
@@ -46,6 +49,14 @@ export interface ConfirmDialogProps {
   onConfirm: () => void;
   /** Called when the user cancels (Escape, backdrop click, Cancel button) */
   onCancel: () => void;
+  /**
+   * Optional middle action, for a choice with three outcomes (e.g. "Overwrite Only").
+   * Rendered between Cancel and the confirm button; shown only when both
+   * `secondaryLabel` and `onSecondary` are given. Cancel / Escape / backdrop
+   * still call `onCancel`.
+   */
+  secondaryLabel?: string;
+  onSecondary?: () => void;
   /** Disables the confirm button (e.g. while an async preview is still loading) */
   confirmDisabled?: boolean;
   /**
@@ -65,6 +76,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   cancelLabel = 'Cancel',
   onConfirm,
   onCancel,
+  secondaryLabel,
+  onSecondary,
   confirmDisabled = false,
   variant = 'danger',
 }) => {
@@ -166,7 +179,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         </div>
 
         {/* Actions */}
-        <div className="flex items-center justify-end gap-2 px-6 py-4">
+        <div className="flex flex-wrap items-center justify-end gap-2 px-6 py-4">
           <button
             ref={cancelBtnRef}
             onClick={onCancel}
@@ -186,6 +199,20 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           >
             {cancelLabel}
           </button>
+
+          {secondaryLabel && onSecondary && (
+            <button
+              onClick={onSecondary}
+              className="h-[34px] px-4 rounded-[8px] text-[13.5px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[--text-secondary] hover:bg-[--bg-hover]"
+              style={{
+                color: 'var(--text-primary)',
+                background: 'transparent',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              {secondaryLabel}
+            </button>
+          )}
 
           <button
             onClick={onConfirm}

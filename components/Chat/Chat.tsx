@@ -64,6 +64,7 @@ import { PromptHighlightedText } from './PromptHighlightedText';
 import { getSettings } from '@/utils/app/settings';
 import { useStableFeatureFlags } from '@/components/NewUI/shared/useStableFeatureFlags';
 import { isDeploymentFeatureAvailable } from '@/components/NewUI/shared/deploymentFeaturePolicy';
+import { ConfirmDialog } from '@/components/NewUI/shared/ConfirmDialog';
 import { checkAvailableModelId, filterModels } from '@/utils/app/models';
 import { promptForData } from '@/utils/app/llm';
 import cloneDeep from 'lodash/cloneDeep';
@@ -83,6 +84,8 @@ interface Props {
     newUi?: boolean;
 }
 
+
+const EDIT_SAVE_COPY_MESSAGE = "Would you like to save a copy of the conversation with the original messages before finalizing your edits? Once the changes are applied, any messages following the edited one will be removed and resubmitted to the model, effectively updating and overwriting the conversation.";
 
 export const Chat = memo(({stopConversationRef, newUi = false}: Props) => {
         const classicUi = !newUi;
@@ -287,7 +290,7 @@ export const Chat = memo(({stopConversationRef, newUi = false}: Props) => {
             return chat_button_blue_color;
         };
 
-        const [showOnEditMessagePrompt, setShowOnEditMessagePrompt] = useState< {editedMessage: Message, index: number}| null>(null);
+        const [showOnEditMessagePrompt, setShowOnEditMessagePrompt] = useState< {editedMessage: Message, index: number, previousMessage?: Message}| null>(null);
         const [showTempEdit, setShowTempEdit] = useState(false);
         const [showLengthEdit, setShowLengthEdit] = useState(false);
 
@@ -891,6 +894,34 @@ export const Chat = memo(({stopConversationRef, newUi = false}: Props) => {
                 }
             }
 
+        };
+
+        // "Save a Copy of the Conversation?" — shown after editing a message that
+        // is not the last one, because everything after it will be replaced.
+        const overwriteWithEdit = () => {
+            if (!showOnEditMessagePrompt) return;
+            const data = {...showOnEditMessagePrompt};
+            setShowOnEditMessagePrompt(null);
+            if (selectedConversationState) routeMessage(data.editedMessage,
+                selectedConversationState.messages.length - data.index, []);
+        };
+
+        const saveCopyThenOverwriteWithEdit = async () => {
+            if (selectedConversationState && showOnEditMessagePrompt) {
+                const len = selectedConversationState?.messages.length;
+                const data = {...showOnEditMessagePrompt};
+                setShowOnEditMessagePrompt(null);
+                await handleForkConversation(len - 1, false);
+                updateMessage(selectedConversationState, data.editedMessage, data.index);
+                routeMessage(data.editedMessage, len - data.index, []);
+            }
+        };
+
+        // New UI only (the classic dialog has no Cancel): change nothing, and put
+        // back the message that Regenerate would resend, which the edit replaced.
+        const cancelEditAndKeepConversation = () => {
+            if (showOnEditMessagePrompt) setCurrentMessage(showOnEditMessagePrompt.previousMessage);
+            setShowOnEditMessagePrompt(null);
         };
 
         const handleUpdateModel = useCallback((model: Model) => {
@@ -1735,7 +1766,7 @@ export const Chat = memo(({stopConversationRef, newUi = false}: Props) => {
                                                             routeMessage(editedMessage, selectedConversationState?.messages.length - index, []);
                                                         } else {
                                                             // ask to fork or overwrite
-                                                            setShowOnEditMessagePrompt({editedMessage: editedMessage, index: index});
+                                                            setShowOnEditMessagePrompt({editedMessage: editedMessage, index: index, previousMessage: currentMessage});
                                                         }
 
                                                     } else {
@@ -1769,29 +1800,29 @@ export const Chat = memo(({stopConversationRef, newUi = false}: Props) => {
                                         />
                                     )}
 
-                                    {showOnEditMessagePrompt && selectedConversationState?.messages &&
+                                    {showOnEditMessagePrompt && selectedConversationState?.messages && (newUi ? (
+                                    <ConfirmDialog
+                                        isOpen
+                                        variant="neutral"
+                                        title="Save a Copy of the Conversation?"
+                                        message={EDIT_SAVE_COPY_MESSAGE}
+                                        cancelLabel="Cancel"
+                                        onCancel={cancelEditAndKeepConversation}
+                                        secondaryLabel="Overwrite Only"
+                                        onSecondary={overwriteWithEdit}
+                                        confirmLabel="Save Copy"
+                                        onConfirm={saveCopyThenOverwriteWithEdit}
+                                    />
+                                    ) : (
                                     <ConfirmModal
                                     title='Save a Copy of the Conversation?'
-                                    message="Would you like to save a copy of the conversation with the original messages before finalizing your edits? Once the changes are applied, any messages following the edited one will be removed and resubmitted to the model, effectively updating and overwriting the conversation."
-                                    onDeny={() => {
-                                        const data = {...showOnEditMessagePrompt};
-                                        setShowOnEditMessagePrompt(null);
-                                        if (selectedConversationState) routeMessage(data.editedMessage, 
-                                            selectedConversationState.messages.length - data.index, []);
-                                     }}
+                                    message={EDIT_SAVE_COPY_MESSAGE}
+                                    onDeny={overwriteWithEdit}
                                      denyLabel='Overwrite Only'
-                                     onConfirm={async () => {
-                                        if (selectedConversationState) {
-                                            const len = selectedConversationState?.messages.length;
-                                            const data = {...showOnEditMessagePrompt};
-                                            setShowOnEditMessagePrompt(null);
-                                            await handleForkConversation(len - 1, false);
-                                            updateMessage(selectedConversationState, data.editedMessage, data.index);
-                                            routeMessage(data.editedMessage, len - data.index, []);
-                                        }}}
+                                     onConfirm={saveCopyThenOverwriteWithEdit}
                                         confirmLabel="Save Copy"
                                     />
-
+                                    ))
                                     }
 
                                 </>
