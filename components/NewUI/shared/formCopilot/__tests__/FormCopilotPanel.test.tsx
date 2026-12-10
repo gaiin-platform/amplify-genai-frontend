@@ -48,7 +48,7 @@ describe('FormCopilotPanel', () => {
         expect(html).toContain('Name');
         expect(html).toContain('Prompt');
         expect(html).toContain('Kept your edit: Description');
-        expect(html).toContain('Skipped: content2');
+        expect(html).toContain('Skipped: Content2');
         expect(html).toContain('Undo');
     });
 

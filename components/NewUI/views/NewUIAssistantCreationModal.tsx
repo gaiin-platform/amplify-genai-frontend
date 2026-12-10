@@ -21,6 +21,11 @@
  *
  * Implementation path: Option A (ported fields from AssistantModal).
  *
+ * AI builder (flag `aiFormBuilder`): a "Build with AI" chat column beside the form in
+ * create, edit and copy — open on create/copy, closed on edit. Wiring lives in
+ * assistant/useAssistantCopilot.ts; rules in assistant/assistantCopilotAdapter.ts. The AI
+ * never touches access, team/group, publishing, sharing, icon or workflows.
+ *
  * Location: components/NewUI/views/NewUIAssistantCreationModal.tsx
  */
 
@@ -33,6 +38,7 @@ import React, {
 } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import {
+    IconSparkles,
     IconLock,
     IconShare,
     IconSettings,
@@ -59,6 +65,9 @@ import type { AstWorkflow } from '@/types/assistantWorkflows';
 import { useSession } from 'next-auth/react';
 import HomeContext from '@/components/Home/home.context';
 import { CreationModalShell } from '@/components/NewUI/shared/CreationModalShell';
+import { FormCopilotPanel } from '@/components/NewUI/shared/formCopilot/FormCopilotPanel';
+import { useCopilotCloseGuard } from '@/components/NewUI/shared/formCopilot/useCopilotCloseGuard';
+import { useAssistantCopilot } from '@/components/NewUI/views/assistant/useAssistantCopilot';
 import { ModelPicker, EffortLevel } from '@/components/NewUI/shared/ModelPicker';
 import { AssistantDefinition, AssistantProviderID } from '@/types/assistant';
 import { Prompt } from '@/types/prompt';
@@ -119,6 +128,7 @@ import toast from 'react-hot-toast';
 import { promptForData } from '@/utils/app/llm';
 import { COMMON_DISALLOWED_FILE_EXTENSIONS } from '@/utils/app/const';
 import { getSettings } from '@/utils/app/settings';
+import { filterModels } from '@/utils/app/models';
 import { opLanguageOptionsMap } from '@/types/op';
 import { Flag } from '@/components/ReusableComponents/FlagsMap';
 import { ToggleSwitch } from '@/components/NewUI/shared/ToggleSwitch';
@@ -1963,6 +1973,67 @@ export const NewUIAssistantCreationModal: React.FC<NewUIAssistantCreationModalPr
     /** Folders + files picked from every drive service, for the method button. */
     const driveSelectionCount = totalSelectionCount(asDriveSelection(integrationDataSources));
 
+    // ── AI builder (flag aiFormBuilder) ────────────────────────────────────
+    // Open on create/copy, closed on edit (D4). Lists the AI may pick from load on first open.
+    const builderAllowed = stableFeatureFlags.aiFormBuilder === true;
+    const builderMode: 'create' | 'edit' | 'copy' = isEditMode ? 'edit' : isCopyMode ? 'copy' : 'create';
+    const [builderOpen, setBuilderOpen] = useState(!isEditMode);
+    const builderModels = filterModels(availableModels, getSettings(featureFlags).hiddenModelIds);
+    const accessSummary =
+        accessType === 'collaborative' ? 'Team (group) assistant'
+            : accessType === 'managed' ? 'Shared by link'
+                : 'Private';
+    const { adapter: builderAdapter, copilot: builder } = useAssistantCopilot({
+        mode: builderMode,
+        active: builderAllowed && builderOpen,
+        models: builderModels,
+        chatEndpoint,
+        flags: {
+            skills: !!featureFlags.skills && !!chatEndpoint,
+            integrations: !!featureFlags.integrations,
+            websiteUrls: !!featureFlags.websiteUrls,
+            // Email events only for non-team assistants, like the panel itself.
+            emailEvents: !!featureFlags.assistantEmailEvents && accessType !== 'collaborative',
+        },
+        state: {
+            name, setName: (v) => { setName(v); if (v.trim()) setNameError(''); },
+            description, setDescription,
+            instructions, setInstructions,
+            disclaimer, setDisclaimer,
+            tags, setTags: (v) => { setTags(v); setIsAdvancedOpen(true); },
+            conversationTags, setConversationTags: (v) => { setConversationTags(v); setIsAdvancedOpen(true); },
+            dataSources,
+            addLibraryFiles: (files) => addLibraryFiles(files as PickedLibraryFile[]),
+            removeDataSources,
+            selectedSkills, setSelectedSkills,
+            enforceModel, setEnforceModel,
+            enforcedModelId, setEnforcedModelId,
+            effortLevel, setEffortLevel: (v) => setEffortLevel(v as EffortLevel),
+            selectedApis, setSelectedApis,
+            availableApis,
+            requestTools: activateToolsCard,
+            websiteUrls,
+            addWebsite: (url, isSitemap) => {
+                const webType = isSitemap ? 'website/sitemap' : 'website/url';
+                const metadata = { scanFrequency: null, sourceUrl: url, isSitemap };
+                setDataSources((prev) => (prev.some((ds) => ds.id === url) ? prev : [...prev, { id: url, name: url, type: webType, metadata } as any]));
+                setDocumentState((prev) => ({ ...prev, [url]: 100 }));
+                setWebsiteUrls((prev) => (prev.some((w: any) => w?.url === url) ? prev : [...prev, { url, type: webType, lastScanned: null, ...metadata }]));
+            },
+            enableEmailEvents,
+            setupEmailEvents: (template) => {
+                setEnableEmailEvents(true);
+                if (template.systemPrompt || template.userPrompt) setEmailEventTemplate(template);
+                // Same check the panel runs on blur, so the address is validated before Save.
+                setIsCheckingEmailTag(true);
+                setIsAdvancedOpen(true);
+            },
+            accessSummary,
+        },
+    });
+    const builderGuard = useCopilotCloseGuard(builder, builderAllowed);
+    const builderChanged = (field: string) => (builderAllowed && builder.recentlyChanged.has(field) ? 'form-copilot-changed' : undefined);
+
     // ── Render ─────────────────────────────────────────────────────────────
     return (
         <CreationModalShell
@@ -1981,11 +2052,26 @@ export const NewUIAssistantCreationModal: React.FC<NewUIAssistantCreationModalPr
             // While the conversion dialog is up, Escape must only dismiss it (the shell's own
             // document listener is registered first and would otherwise close this editor too).
             onClose={() => { if (!pendingConversion && !confirmManageGroup) onClose(); }}
-            onSave={handleSave}
+            onSave={() => { if (canSave()) builder.markSaved(); handleSave(); }}
             saveLabel={isEditMode ? 'Save Changes' : isCopyMode ? 'Create Copy' : 'Create'}
             isSaving={isSaving}
             saveDisabled={!canSave()}
             large
+            escapeGuard={builderAllowed ? builderGuard.escapeGuard : undefined}
+            onBeforeClose={builderAllowed && !pendingConversion && !confirmManageGroup ? builderGuard.onBeforeClose : undefined}
+            headerActions={builderAllowed && !builderOpen ? (
+                <button
+                    type="button"
+                    onClick={() => setBuilderOpen(true)}
+                    className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[--accent]"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px', borderRadius: 8, border: '1px solid var(--border-subtle)', background: 'transparent', color: 'var(--text-primary)', fontSize: 13, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit' }}
+                >
+                    <IconSparkles size={15} style={{ color: 'var(--accent)' }} aria-hidden="true" /> Build with AI
+                </button>
+            ) : undefined}
+            sidePanel={builderAllowed && builderOpen ? (
+                <FormCopilotPanel adapter={builderAdapter} copilot={builder} onClose={() => setBuilderOpen(false)} />
+            ) : undefined}
         >
             {/* ── Section A: Access type ──────────────────────────────────── */}
             {(() => {
@@ -2445,6 +2531,7 @@ export const NewUIAssistantCreationModal: React.FC<NewUIAssistantCreationModalPr
                     </label>
                     <input
                         id="ast-creation-name"
+                        className={builderChanged('name')}
                         type="text"
                         value={name}
                         onChange={(e) => { setName(e.target.value); if (e.target.value.trim()) setNameError(''); }}
@@ -2469,6 +2556,7 @@ export const NewUIAssistantCreationModal: React.FC<NewUIAssistantCreationModalPr
                     </label>
                     <textarea
                         id="ast-creation-description"
+                        className={builderChanged('description')}
                         value={description}
                         onChange={(e) => setDescription(e.target.value)}
                         placeholder="What does this assistant do?"
@@ -2500,6 +2588,7 @@ export const NewUIAssistantCreationModal: React.FC<NewUIAssistantCreationModalPr
                     )}
                     <textarea
                         id="ast-creation-instructions"
+                        className={builderChanged('instructions')}
                         value={instructions}
                         onChange={(e) => setInstructions(e.target.value)}
                         placeholder="Describe how the assistant should behave, what it knows, and how to respond…"
@@ -2517,6 +2606,7 @@ export const NewUIAssistantCreationModal: React.FC<NewUIAssistantCreationModalPr
                     </label>
                     <textarea
                         id="ast-creation-disclaimer"
+                        className={builderChanged('disclaimer')}
                         value={disclaimer}
                         onChange={(e) => setDisclaimer(e.target.value)}
                         placeholder="Assistant disclaimer message."
@@ -3132,6 +3222,7 @@ export const NewUIAssistantCreationModal: React.FC<NewUIAssistantCreationModalPr
                                     <label htmlFor="ast-creation-tags" style={labelStyle}>Tags</label>
                                     <input
                                         id="ast-creation-tags"
+                                        className={builderChanged('tags')}
                                         type="text"
                                         value={tags}
                                         onChange={(e) => setTags(e.target.value)}
@@ -3150,6 +3241,7 @@ export const NewUIAssistantCreationModal: React.FC<NewUIAssistantCreationModalPr
                                     <label htmlFor="ast-creation-conv-tags" style={labelStyle}>Conversation Tags</label>
                                     <input
                                         id="ast-creation-conv-tags"
+                                        className={builderChanged('conversationTags')}
                                         type="text"
                                         value={conversationTags}
                                         onChange={(e) => setConversationTags(e.target.value)}
@@ -3381,6 +3473,9 @@ export const NewUIAssistantCreationModal: React.FC<NewUIAssistantCreationModalPr
                     />
                 );
             })()}
+
+            {/* AI builder: "Discard changes from the AI builder?" (portals to body). */}
+            {builderAllowed && builderGuard.dialog}
         </CreationModalShell>
     );
 };

@@ -25,6 +25,12 @@ export interface FormCopilotPanelProps {
 
 const FOCUS = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[--accent]';
 
+/** "accessType" → "Access type", for keys the AI sent that are not form fields. */
+export const humanizeKey = (key: string): string => {
+    const words = key.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim().toLowerCase();
+    return words ? words[0].toUpperCase() + words.slice(1) : key;
+};
+
 const chip: React.CSSProperties = {
     display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 999,
     fontSize: 11.5, lineHeight: '18px', border: '1px solid var(--border-subtle)', background: 'var(--bg-app)',
@@ -36,7 +42,7 @@ export const FormCopilotPanel: React.FC<FormCopilotPanelProps> = ({ adapter, cop
     const [draft, setDraft] = useState('');
     const listRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLTextAreaElement>(null);
-    const labelOf = (name: string) => adapter.fields.find((f) => f.name === name)?.label ?? name;
+    const labelOf = (name: string) => adapter.fields.find((f) => f.name === name)?.label ?? humanizeKey(name);
 
     useEffect(() => {
         const el = listRef.current;

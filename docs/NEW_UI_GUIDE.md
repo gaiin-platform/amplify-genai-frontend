@@ -254,6 +254,8 @@ In **Admin panel → Deployment**, scroll down to **Automatic Ordinary-Chat Rout
 ### `views/assistant/` (new subfolder)
 | File | Purpose |
 |------|---------|
+| `assistantCopilotAdapter.ts` | AI builder rules for assistants (no React). Strict `AssistantBuilderChangesSchema` with **no** access/group/slug/sharing keys (they fail validation). Direct: name, description, instructions, disclaimer, tags, conversation tags; as undoable changes: library `documents`, `skills`, enforced `model` + `effort` (ids must come from the lists shown or already be attached). Suggest-only cards: `tools` (composite tasks), `websites` (`normalizeWebsiteUrl`: http(s), no credentials, no loopback/private/single-label hosts), `emailEvents` |
+| `useAssistantCopilot.ts` | Wires the builder into `NewUIAssistantCreationModal`: loads library (first page), skills and tools on first open, maps state (comma tags ↔ arrays, `dataSources` ↔ library ids via the modal's `addLibraryFiles`/`removeDataSources`, skills, model). Websites, drive and in-progress uploads are never treated as documents |
 | `assistantDraftContract.ts` | Zod-validated contract for AI-produced draft patches. Exports `parseAssistantDraftPatch`, `filterDraftPatch`, `safeChangesToApply`. No React, no service imports. |
 | `assistantDeletion.ts` | The delete-an-assistant vocabulary — `getDeletableAssistantId` (root id, never the version id; `null` ⇒ local-only), `canDeleteAssistantPrompt`, `promptsAfterAssistantDelete` (drops **every** version sharing the assistantId), `isSelectedAssistantDeleted`. No React imports |
 | `NewWebsiteSourceInput.tsx` | Data Sources → Website URL panel. Replaces `DataSources/WebsiteURLInput` with the same `onAddURL(url, isSitemap, maxPages?, exclusions?)` contract; Single page / Sitemap segmented control. Still defers to the old (portalled, unstyled) `SitemapUrlSelectionModal` for sitemap URL picking |
@@ -312,7 +314,7 @@ In **Admin panel → Deployment**, scroll down to **Automatic Ordinary-Chat Rout
 | File | Purpose |
 |------|---------|
 | `NewAssistantsView.tsx` | Assistants gallery: My / Shared with Me / Teams / Layered / feature-gated Amplify Helper tabs. An `InfoTooltip` (i) at the right end of the tab bar explains the kinds of assistants (`ASSISTANT_TYPES_INFO`) |
-| `NewUIAssistantCreationModal.tsx` | Unified assistant creation form (access type + fields inline) |
+| `NewUIAssistantCreationModal.tsx` | Unified assistant creation form (access type + fields inline). With `aiFormBuilder`: "Build with AI" chat column (open on create/copy, closed on edit); AI changes to tags or email events open Advanced Settings |
 | `NewUIPromptCreationModal.tsx` | Prompt template creation/edit modal. With `aiFormBuilder`: "Build with AI" chat column (open on create, closed on edit; hidden in "Use Template") |
 | `promptVariableSyntax.ts` | `{{variable}}` syntax helpers moved out of the prompt modal: `buildVarSyntax`, `replaceVarInContent`, `syncVarOptions`, `findVariableProblems`. No React |
 | `promptCopilotAdapter.ts` | AI builder adapter for prompt templates: fields name/description/content, strict per-field zod validation (unknown keys rejected; placeholders checked on the final value). No React |
