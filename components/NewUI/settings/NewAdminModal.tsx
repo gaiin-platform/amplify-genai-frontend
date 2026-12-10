@@ -94,6 +94,7 @@ import {
 import HomeContext from '@/components/Home/home.context';
 
 import { CriticalErrorTrackingTab } from '@/components/Admin/AdminComponents/Critical_Error_Tracking';
+import { applyAdminLiveLookups } from '@/components/Admin/adminLiveLookups';
 import {
   Ast_Group_Data,
   FeatureDataTab,
@@ -247,6 +248,9 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
 
   // ── Loading / data state ──────────────────────────────────────────────────
   const [loadData, setLoadData] = useState(true);
+  // Two-phase load: `fastLoaded` = the saved configs are in (tabs that only need those can show);
+  // `stillLoadingData` stays true until the slow data (secrets, models, groups) is in too.
+  const [fastLoaded, setFastLoaded] = useState(false);
   const [stillLoadingData, setStillLoadingData] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab | 'User Costs'>(
@@ -451,6 +455,7 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
   useEffect(() => {
     const getConfigs = async () => {
       setLoadData(false);
+      setFastLoaded(false);
       setStillLoadingData(true);
       const nonlazyReq = getAdminConfigs();
       const lazyResult = await getAdminConfigs(true);
@@ -525,9 +530,11 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
         if (d[AdminConfigTypes.DEPLOYMENT_FEATURES])
           setDeploymentFeatures(d[AdminConfigTypes.DEPLOYMENT_FEATURES]);
         setAccountNoticeMessage(d[ACCOUNT_NOTICE_CONFIG_KEY] || '');
+        setFastLoaded(true);
         const nonlazyResult = await nonlazyReq;
         if (nonlazyResult.success) {
           const nd = nonlazyResult.data;
+          applyAdminLiveLookups(nd, setCriticalErrorsConfig, setWebSearchConfig);
           setAppVars(nd[AdminConfigTypes.APP_VARS] || {});
           setAppSecrets(nd[AdminConfigTypes.APP_SECRETS] || {});
           const am = nd[AdminConfigTypes.AVAILABLE_MODELS] || {};
@@ -1058,8 +1065,10 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
     : tabs;
 
   // ── Tab content ───────────────────────────────────────────────────────────
+  // Tabs that need the slow data (Supported Models, Application Variables, Critical Errors, Integrations, Deployment
+  // and the group list in Feature Data) show their own loader until it arrives; every other tab opens with the fast load.
   const renderContent = () => {
-    if (stillLoadingData || isSaving) {
+    if (!fastLoaded || isSaving) {
       return (
         <NewUILoadingStatus
           open
@@ -1074,7 +1083,6 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
     }
     switch (activeTab) {
       case 'Configurations':
-        if (stillLoadingData) return loadingState;
         return (
           /* AdminsCard renders the new-UI admins section above ConfigurationsTab.
              The original admins card inside ConfigurationsTab is hidden via CSS:
@@ -1421,7 +1429,9 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
           </>
         );
       case 'Deployment':
-        return (
+        return stillLoadingData ? (
+          loadingState
+        ) : (
           <DeploymentFeaturesTab
             config={deploymentFeatures}
             setConfig={setDeploymentFeatures}
