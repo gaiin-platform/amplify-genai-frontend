@@ -89,6 +89,7 @@ import {
   RichComposer,
   type RichComposerHandle,
 } from '@/components/NewUI/shared/RichComposer';
+import { useComposerDraft } from '@/components/NewUI/shared/useComposerDraft';
 import {
   PASTE_AS_FILE_THRESHOLD,
   UIAttachment,
@@ -210,6 +211,8 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
   const richComposerRef = useRef<RichComposerHandle>(null);
   /** The composer's own file picker — see the AttachMenu onAddFiles comment. */
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Unsent text, kept per conversation so it survives switching chats and refresh.
+  const composerDraft = useComposerDraft(richComposerRef, selectedConversation?.id);
   const composerRef = useRef<{ focus: () => void }>({
     focus: () => richComposerRef.current?.focus(),
   });
@@ -710,6 +713,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
     const pastedMessage = buildPastedTextMessage(msgText, pastedAttachments);
     // Clear only after all attachments are ready and the send can proceed.
     richComposerRef.current?.clear();
+    composerDraft.discard();
     setRichHasContent(false);
 
     // configuredTools = the assistant's own tools + the connector actions picked in
@@ -877,6 +881,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
     priorDataSources,
     selectedEffort,
     track,
+    composerDraft,
   ]);
   const handleSend = useChatActionSendGate(selectedActions, selectedConversation?.id, () => richComposerRef.current?.getValue(), sendWithActions);
 
@@ -1394,6 +1399,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
             ref={richComposerRef}
             onSend={() => handleSend()}
             onChange={(value) => {
+              composerDraft.onChange();
               if (value.trim().length > 0) markUserInteraction(); // typing stops the last-chat restore
               setRichHasContent(value.trim().length > 0);
             }}

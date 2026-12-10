@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useContext } from 'react';
 import { signOut } from 'next-auth/react';
+import { clearDraftsBeforeSignOut } from '@/utils/app/composerDrafts';
 import { IconLogout, IconCreditCard, IconRocket, IconShare, IconTools, IconUsers, IconShield, IconSun, IconMoon, IconX, IconCurrencyDollar, IconUser, IconSettings, IconHelp, IconLoader2, IconLayoutDashboard } from '@tabler/icons-react';
 import { getUserMtdCosts } from '@/services/mtdCostService';
 import { UserCostBreakdownModal } from './UserCostBreakdownModal';
@@ -274,6 +275,8 @@ export const UserMenu: React.FC<UserMenuProps> = ({
   }, [email, showMtdCost, showUserMenu]);
 
   const federatedSignOut = async () => {
+    // Unsent prompt text is private to this user: drop it before leaving.
+    await clearDraftsBeforeSignOut(email);
     await signOut();
     // Handle Cognito logout if needed
     if (cognitoDomain && cognitoClientId) {
