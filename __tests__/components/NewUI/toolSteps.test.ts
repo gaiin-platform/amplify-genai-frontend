@@ -113,6 +113,20 @@ describe('describeToolStep — labels', () => {
     expect(describeToolStep('microsoftGetEventsBetweenDates', { start_dt: 'not a date' }, CHI).running).toBe('Checking your calendar…');
   });
 
+  it('labels the Outlook draft-edit and create-folder actions', () => {
+    const edit = describeToolStep('microsoftUpdateDraft', { draft_id: 'AAMk' }, CHI);
+    expect(edit.running).toBe('Editing a draft…');
+    expect(edit.done).toBe('Edited a draft');
+    expect(edit.connectorName).toBe('Outlook');
+    expect(edit.known).toBe(true);
+
+    const folder = describeToolStep('microsoftCreateMailFolder', { folder_name: 'Denver' }, CHI);
+    expect(folder.running).toBe('Creating a mail folder…');
+    expect(folder.done).toBe('Created a mail folder');
+    expect(folder.connectorName).toBe('Outlook');
+    expect(folder.known).toBe(true);
+  });
+
   it('humanises unmapped tools, dropping vendor prefixes', () => {
     expect(describeToolStep('microsoftSomethingNew').running).toBe('Something new…');
     expect(describeToolStep('microsoftSomethingNew').known).toBe(false);

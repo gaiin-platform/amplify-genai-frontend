@@ -76,6 +76,68 @@ describe('composite catalogue', () => {
     });
 });
 
+/**
+ * Outlook draft-edit and create-folder actions (backend microsoftUpdateDraft,
+ * microsoftCreateMailFolder). The composites name them up front, but they only
+ * resolve once the backend has registered them, so a backend without them must
+ * behave exactly as before.
+ */
+describe('Outlook draft-edit and create-folder composites', () => {
+    const NEW_OPS = [op('microsoftUpdateDraft'), op('microsoftCreateMailFolder')];
+    const MOVE_OPS = [
+        op('microsoftCreateDraft'),
+        op('microsoftSearchMessages'),
+        op('microsoftGetMessageDetails'),
+        op('microsoftListFolders'),
+        op('microsoftMoveMessage'),
+    ];
+
+    it('offers microsoftUpdateDraft in Draft Email, not in Send Email', () => {
+        expect(composite('draftEmail').operations).toEqual(['microsoftCreateDraft', 'microsoftUpdateDraft']);
+        expect(composite('sendEmail').operations).toEqual(['microsoftCreateDraft', 'microsoftSendDraft']);
+    });
+
+    it('offers microsoftCreateMailFolder in Move Email to Folder', () => {
+        expect(composite('moveEmailToFolder').operations).toContain('microsoftCreateMailFolder');
+    });
+
+    it('resolves the new ops when the backend has registered them', () => {
+        const available = [...MOVE_OPS, ...NEW_OPS];
+        expect(resolveOps(composite('draftEmail'), available).map((o) => o.name).sort()).toEqual([
+            'microsoftCreateDraft',
+            'microsoftUpdateDraft',
+        ]);
+        expect(resolveOps(composite('moveEmailToFolder'), available).map((o) => o.name)).toContain(
+            'microsoftCreateMailFolder',
+        );
+        const state = toggleComposite(empty, { fn: composite('draftEmail'), checked: true, availableOps: available });
+        expect(names(state)).toEqual(['microsoftCreateDraft', 'microsoftUpdateDraft']);
+    });
+
+    it('skips them, and stays usable, when the backend has not registered them', () => {
+        const available = MOVE_OPS;
+        expect(resolveOps(composite('draftEmail'), available).map((o) => o.name)).toEqual(['microsoftCreateDraft']);
+        expect(resolveOps(composite('moveEmailToFolder'), available).map((o) => o.name).sort()).toEqual([
+            'microsoftGetMessageDetails',
+            'microsoftListFolders',
+            'microsoftMoveMessage',
+            'microsoftSearchMessages',
+        ]);
+        expect(isCompositeAvailable(composite('draftEmail'), available)).toBe(true);
+        expect(isCompositeAvailable(composite('moveEmailToFolder'), available)).toBe(true);
+
+        const state = toggleComposite(empty, { fn: composite('draftEmail'), checked: true, availableOps: available });
+        expect(names(state)).toEqual(['microsoftCreateDraft']);
+        // The composite saved before the backend change is still recognised.
+        expect(inferSelectedComposites(state.tools, available)).toContain('draftEmail');
+    });
+
+    it('is unavailable (not broken) when only the new op exists', () => {
+        expect(isCompositeAvailable(composite('draftEmail'), [op('microsoftUpdateDraft')])).toBe(true);
+        expect(isCompositeAvailable(composite('draftEmail'), [op('microsoftSendDraft')])).toBe(false);
+    });
+});
+
 describe('selection algebra — the four cases', () => {
     it('checking a composite appends its resolved ops', () => {
         const next = toggleComposite(empty, {
