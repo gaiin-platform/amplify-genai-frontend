@@ -65,6 +65,8 @@ interface PendingUpload {
     savedAt: number;
     // account that created the record; a record is only replayed for the same account
     user?: string | null;
+    // the save is a snapshot of a chat known to be blank (no messages yet); older stored records do not have this
+    blank?: boolean;
 }
 
 interface UploadResult {
@@ -407,6 +409,13 @@ const attemptUpload = async (id: string, maxAttempts: number): Promise<boolean> 
             }
             return resolution.ok;
         }
+        if (result.reason === 'EMPTY_OVERWRITE' && record.blank) {
+            // A blank snapshot of a chat that already has messages in the cloud (e.g. sent right after the first message
+            // was saved). The server rightly keeps the saved copy, so nothing is lost and there is nothing for the user to do.
+            console.warn(`Ignored a blank save of conversation ${id}: the cloud copy already has messages`);
+            clearPendingUpload(record);
+            return true;
+        }
         if (result.reason && NON_RETRYABLE_REASONS.has(result.reason)) {
             console.error(`Cloud save refused for conversation ${id}: ${result.reason}`);
             clearPendingUpload(record);
@@ -477,6 +486,7 @@ export const uploadConversation = async (conversation: Conversation, folders: Fo
         expectedVersion: remoteVersions.get(id) ?? null,
         savedAt: Date.now(),
         user: currentSyncUser,
+        blank: isKnownBlankChat(conversation),
     };
     const seq = (uploadSeq.get(id) ?? 0) + 1;
     uploadSeq.set(id, seq);
