@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useTranslation } from 'next-i18next';
 import Head from 'next/head';
 import { Tab, TabSidebar } from "@/components/TabSidebar/TabSidebar";
@@ -131,6 +131,12 @@ import { LiveHomeStateMirror } from '@/components/NewUI/shared/LiveHomeStateMirr
 import { ChatBusyNoticeHost } from '@/components/NewUI/shared/ChatBusyNoticeHost';
 import { AnnouncementBanner } from '@/components/NewUI/shared/AnnouncementBanner';
 import { isConversationStreaming, getStreamingConversationIds } from '@/hooks/useChatSendService';
+import {
+    createLatestRequestTracker,
+    isRestoreScope,
+    isSelectionStale,
+    markUserInteraction,
+} from '@/components/NewUI/shared/lastViewedChat';
 
 const LoadingIcon = styled(Icon3dCubeSphere)`
   color: lightgray;
@@ -375,7 +381,17 @@ const Home = ({
     }, [session, router]);
 
 
+    // Lets a slow conversation download notice that the user has moved on (picked another
+    // chat or started a new one) so it does not overwrite them when it finally lands.
+    const selectionTracker = useMemo(() => createLatestRequestTracker(), []);
+
     const handleSelectConversation = async (conversation: Conversation) => {
+        // The restore's own call is exempt (see runAsRestore); everything else is the user.
+        markUserInteraction();
+        const fromRestore = isRestoreScope();
+        const selectionToken = selectionTracker.begin();
+        // Stale = a newer selection / new chat began, or (restore only) the user took over.
+        const isStale = () => isSelectionStale(selectionTracker, selectionToken, fromRestore);
         statsService.openConversationsEvent();
         window.dispatchEvent(new CustomEvent('openArtifactsTrigger', { detail: { isOpen: false}} ));
         window.dispatchEvent(new Event('cleanupApiKeys'));
@@ -401,6 +417,8 @@ const Home = ({
         }
         setLoadingMessage('');
 
+        if (isStale()) return;
+
         if (newSelectedConv) {
             //add last used assistant if there was one used else should be removed
             if (newSelectedConv.messages && newSelectedConv.messages.length > 0) {
@@ -423,6 +441,7 @@ const Home = ({
                     key: 'model',
                     value: validModel,
                 })
+                if (isStale()) return;
             }
 
             dispatch({ field: 'page', value: 'chat' });
@@ -583,6 +602,8 @@ const Home = ({
     // CONVERSATION OPERATIONS  --------------------------------------------
 
     const handleNewConversation = async (params: any = {}) => {
+        markUserInteraction();
+        selectionTracker.supersede(); // a download still in flight must not replace this chat
         const { assistant: paramAssistant, ...conversationParams } = params;
         dispatch({ field: 'selectedAssistant', value: paramAssistant ?? DEFAULT_ASSISTANT });
         dispatch({ field: 'page', value: 'chat' })

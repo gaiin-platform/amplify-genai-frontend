@@ -28,6 +28,7 @@ import toast from 'react-hot-toast';
 import HomeContext from '@/components/Home/home.context';
 import { blockIfOtherChatGenerating } from '@/hooks/useChatSendService';
 import { RichComposer, type RichComposerHandle } from '@/components/NewUI/shared/RichComposer';
+import { markUserInteraction } from '@/components/NewUI/shared/lastViewedChat';
 import { handleFile } from '@/components/Chat/AttachFile';
 import { FileDropOverlay, useFileDropTarget } from '@/components/NewUI/shared/FileDropZone';
 import { getFileExtension, normalizePastedFile, processDragDropFiles, validateFile } from '@/utils/fileHandler';
@@ -1106,6 +1107,7 @@ export const NewHome: React.FC = () => {
             ref={composerRef}
             onSend={handleSend}
             onChange={(value) => {
+              if (value.trim().length > 0) markUserInteraction(); // typing stops the last-chat restore
               setHasContent(value.trim().length > 0);
               scheduleFitHeading();
             }}

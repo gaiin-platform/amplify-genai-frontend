@@ -94,6 +94,7 @@ import { useTextBlockEditor } from '@/hooks/useTextBlockEditor';
 import toast from 'react-hot-toast';
 import { SkillsToggle } from '@/components/Skills';
 import { observeElementWidth } from '@/utils/app/observeElementWidth';
+import { markUserInteraction } from '@/components/NewUI/shared/lastViewedChat';
 
 
 
@@ -550,6 +551,7 @@ export const ChatInput = ({
 
     const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
         const value = e.target.value;
+        if (value.trim().length > 0) markUserInteraction(); // typing stops the last-chat restore
 
         // Rough token-to-character conversion: 1 token ≈ 4 characters
         // Limit single message to context window size (in characters)

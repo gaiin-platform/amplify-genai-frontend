@@ -17,12 +17,19 @@
  *     how the feature silently stops working for cloud-storage users
  *   - a restored conversation always comes back with `messages` as an array
  */
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect } from 'vitest';
 import { Conversation } from '@/types/chat';
 import {
     LAST_CHAT_KEY,
+    createLatestRequestTracker,
     findRestorableConversation,
+    hasUserInteracted,
+    isRestoreScope,
+    isSelectionStale,
+    markUserInteraction,
     nextRecordedChat,
+    resetUserInteraction,
+    runAsRestore,
 } from '@/components/NewUI/shared/lastViewedChat';
 
 const conv = (over: Partial<Conversation> & { id: string }): Conversation =>
@@ -148,5 +155,94 @@ describe('findRestorableConversation', () => {
         expect(findRestorableConversation('', history)).toBeNull();
         expect(findRestorableConversation('local-full', [])).toBeNull();
         expect(findRestorableConversation('local-full', null)).toBeNull();
+    });
+});
+
+describe('user interaction signal', () => {
+    beforeEach(() => resetUserInteraction());
+
+    it('starts a page load as not interacted', () => {
+        expect(hasUserInteracted()).toBe(false);
+    });
+
+    it('records an interaction', () => {
+        markUserInteraction();
+        expect(hasUserInteracted()).toBe(true);
+    });
+
+    it('does not count the restore\'s own selection as the user', () => {
+        runAsRestore(() => {
+            expect(isRestoreScope()).toBe(true);
+            markUserInteraction();
+        });
+        expect(isRestoreScope()).toBe(false);
+        expect(hasUserInteracted()).toBe(false);
+    });
+
+    it('leaves the restore scope even when the selection throws', () => {
+        expect(() => runAsRestore(() => { throw new Error('boom'); })).toThrow('boom');
+        expect(isRestoreScope()).toBe(false);
+        markUserInteraction();
+        expect(hasUserInteracted()).toBe(true);
+    });
+});
+
+describe('createLatestRequestTracker', () => {
+    it('keeps only the newest request current', () => {
+        const t = createLatestRequestTracker();
+        const first = t.begin();
+        expect(t.isCurrent(first)).toBe(true);
+        const second = t.begin();
+        expect(t.isCurrent(first)).toBe(false);
+        expect(t.isCurrent(second)).toBe(true);
+    });
+
+    it('supersede invalidates the request in flight (a new chat started)', () => {
+        const t = createLatestRequestTracker();
+        const download = t.begin();
+        t.supersede();
+        expect(t.isCurrent(download)).toBe(false);
+    });
+});
+
+describe('isSelectionStale', () => {
+    beforeEach(() => resetUserInteraction());
+
+    /** Mirrors handleSelectConversation: begin, await a download, then check. */
+    const select = (tracker: ReturnType<typeof createLatestRequestTracker>, download: Promise<void>, fromRestore = false) => {
+        const token = tracker.begin();
+        return download.then(() => !isSelectionStale(tracker, token, fromRestore));
+    };
+
+    it('drops a slow download when the user opened another chat after it', async () => {
+        const tracker = createLatestRequestTracker();
+        let finishSlow!: () => void;
+        const slow = select(tracker, new Promise<void>((r) => { finishSlow = r; }));
+        const fast = select(tracker, Promise.resolve());
+        expect(await fast).toBe(true);
+        finishSlow();
+        expect(await slow).toBe(false);
+    });
+
+    it('drops a slow download when the user started a new chat meanwhile', async () => {
+        const tracker = createLatestRequestTracker();
+        let finishSlow!: () => void;
+        const slow = select(tracker, new Promise<void>((r) => { finishSlow = r; }));
+        tracker.supersede(); // handleNewConversation
+        finishSlow();
+        expect(await slow).toBe(false);
+    });
+
+    it('applies the newest download when nothing newer happened', async () => {
+        const tracker = createLatestRequestTracker();
+        expect(await select(tracker, Promise.resolve())).toBe(true);
+    });
+
+    it('drops the restore\'s download if the user typed meanwhile, but not a user selection', async () => {
+        const tracker = createLatestRequestTracker();
+        const restore = select(tracker, Promise.resolve().then(() => markUserInteraction()), true);
+        expect(await restore).toBe(false);
+        const userSelect = select(tracker, Promise.resolve(), false);
+        expect(await userSelect).toBe(true);
     });
 });
