@@ -83,8 +83,8 @@ export const COMPOSITE_FUNCTION_CATEGORIES: CompositeFunctionCategory[] = [
       {
         id: 'draftEmail',
         name: 'Draft Email',
-        description: 'Compose and save a draft email.',
-        operations: ['microsoftCreateDraft'],
+        description: 'Compose, save and edit a draft email.',
+        operations: ['microsoftCreateDraft', 'microsoftUpdateDraft'],
         addons: [
           {
             id: 'addAttachment',
@@ -142,8 +142,8 @@ export const COMPOSITE_FUNCTION_CATEGORIES: CompositeFunctionCategory[] = [
       {
         id: 'moveEmailToFolder',
         name: 'Move Email to Folder',
-        description: 'Open a message, find the destination folder, then move it.',
-        operations: ['microsoftSearchMessages', 'microsoftGetMessageDetails', 'microsoftListFolders', 'microsoftMoveMessage'],
+        description: 'Open a message, find or create the destination folder, then move it.',
+        operations: ['microsoftSearchMessages', 'microsoftGetMessageDetails', 'microsoftListFolders', 'microsoftMoveMessage', 'microsoftCreateMailFolder'],
       },
       {
         id: 'archiveEmail',
