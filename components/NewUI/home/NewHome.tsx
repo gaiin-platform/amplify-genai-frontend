@@ -30,6 +30,7 @@ import { blockIfOtherChatGenerating } from '@/hooks/useChatSendService';
 import { RichComposer, type RichComposerHandle } from '@/components/NewUI/shared/RichComposer';
 import { useComposerDraft } from '@/components/NewUI/shared/useComposerDraft';
 import { NEW_CHAT_SLOT } from '@/utils/app/composerDrafts';
+import { markUserInteraction } from '@/components/NewUI/shared/lastViewedChat';
 import { handleFile } from '@/components/Chat/AttachFile';
 import { FileDropOverlay, useFileDropTarget } from '@/components/NewUI/shared/FileDropZone';
 import { getFileExtension, normalizePastedFile, processDragDropFiles, validateFile } from '@/utils/fileHandler';
@@ -1113,6 +1114,7 @@ export const NewHome: React.FC = () => {
             onSend={handleSend}
             onChange={(value) => {
               composerDraft.onChange();
+              if (value.trim().length > 0) markUserInteraction(); // typing stops the last-chat restore
               setHasContent(value.trim().length > 0);
               scheduleFitHeading();
             }}

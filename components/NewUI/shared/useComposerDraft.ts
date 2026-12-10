@@ -23,6 +23,7 @@ import {
 } from '@/utils/app/composerDrafts';
 
 import type { RichComposerHandle } from './RichComposer';
+import { runAsRestore } from './lastViewedChat';
 
 export const DRAFT_SAVE_DEBOUNCE_MS = 400;
 
@@ -114,7 +115,8 @@ export const useComposerDraft = (
       if (!composer || composer.getValue().trim()) return;
       restoringRef.current = true;
       try {
-        composer.setText(draft.text);
+        // Putting a stored draft back is not the user typing: it must not stop the last-chat restore.
+        runAsRestore(() => composer.setText(draft.text));
       } finally {
         restoringRef.current = false;
       }

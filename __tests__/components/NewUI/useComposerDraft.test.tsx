@@ -37,6 +37,7 @@ import { RichComposer, type RichComposerHandle } from '@/components/NewUI/shared
 import { DRAFT_SAVE_DEBOUNCE_MS, useComposerDraft } from '@/components/NewUI/shared/useComposerDraft';
 import { draftKey, hashUserEmail, MAX_DRAFT_CHARS, NEW_CHAT_SLOT } from '@/utils/app/composerDrafts';
 import * as storage from '@/utils/app/storage';
+import { hasUserInteracted, markUserInteraction, resetUserInteraction } from '@/components/NewUI/shared/lastViewedChat';
 
 const realSetTimeout = globalThis.setTimeout;
 
@@ -64,7 +65,10 @@ const Harness = ({ slot }: { slot: string | undefined }) => {
         ref.current?.clear();
         draft.discard();
       }}
-      onChange={() => draft.onChange()}
+      onChange={(value) => {
+        draft.onChange();
+        if (value.trim().length > 0) markUserInteraction(); // as NewHome / ConversationComposer do
+      }}
     />
   );
 };
@@ -130,6 +134,7 @@ beforeEach(() => {
   });
   store.clear();
   gate.wait = null;
+  resetUserInteraction();
   session.email = 'alice@example.com';
   vi.mocked(storage.storageSet).mockClear();
   vi.mocked(storage.storageRemove).mockClear();
@@ -153,6 +158,20 @@ describe('restore', () => {
     await mount('conv-1');
     expect(handle.getValue()).toBe('half-written prompt\nsecond line');
     expect(host.textContent).not.toContain('Ask anything'); // has-content state updated
+  });
+
+  it('restoring a draft does not count as the user typing (so the last-chat restore still runs)', async () => {
+    await seed('alice@example.com', NEW_CHAT_SLOT, 'draft left in the new-chat box');
+    await mount(NEW_CHAT_SLOT);
+    expect(handle.getValue()).toBe('draft left in the new-chat box');
+    expect(hasUserInteracted()).toBe(false);
+  });
+
+  it('typing after a restore does count as the user typing', async () => {
+    await seed('alice@example.com', NEW_CHAT_SLOT, 'draft left in the new-chat box');
+    await mount(NEW_CHAT_SLOT);
+    await type('more');
+    expect(hasUserInteracted()).toBe(true);
   });
 
   it('restores a ``` section as a real code block', async () => {

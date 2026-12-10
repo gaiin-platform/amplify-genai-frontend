@@ -127,6 +127,7 @@ import {
   libraryFileToAttachedDocument,
 } from '@/components/NewUI/shared/libraryAttachment';
 import { useConversationAssistant } from '@/components/NewUI/shared/useConversationAssistant';
+import { markUserInteraction } from '@/components/NewUI/shared/lastViewedChat';
 import { getUserDefaultEffort } from '@/components/NewUI/shared/userDefaultEffort';
 import { useOutputTokenBudget } from '@/components/NewUI/shared/useOutputTokenBudget';
 import { useTrack } from '@/components/NewUI/shared/UiAnalytics';
@@ -1399,6 +1400,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
             onSend={() => handleSend()}
             onChange={(value) => {
               composerDraft.onChange();
+              if (value.trim().length > 0) markUserInteraction(); // typing stops the last-chat restore
               setRichHasContent(value.trim().length > 0);
             }}
             onLargePaste={(pastedText) => {
