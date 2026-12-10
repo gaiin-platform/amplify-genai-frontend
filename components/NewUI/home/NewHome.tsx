@@ -28,6 +28,8 @@ import toast from 'react-hot-toast';
 import HomeContext from '@/components/Home/home.context';
 import { blockIfOtherChatGenerating } from '@/hooks/useChatSendService';
 import { RichComposer, type RichComposerHandle } from '@/components/NewUI/shared/RichComposer';
+import { useComposerDraft } from '@/components/NewUI/shared/useComposerDraft';
+import { NEW_CHAT_SLOT } from '@/utils/app/composerDrafts';
 import { handleFile } from '@/components/Chat/AttachFile';
 import { FileDropOverlay, useFileDropTarget } from '@/components/NewUI/shared/FileDropZone';
 import { getFileExtension, normalizePastedFile, processDragDropFiles, validateFile } from '@/utils/fileHandler';
@@ -132,6 +134,8 @@ export const NewHome: React.FC = () => {
   const enforcedModelId = activeAssistant?.definition?.data?.model as string | undefined;
 
   const composerRef = useRef<RichComposerHandle>(null);
+  // Unsent text of the new-chat box: one shared slot (a blank chat's id changes on every load).
+  const composerDraft = useComposerDraft(composerRef, NEW_CHAT_SLOT);
   // Seasonal themes — each gated by its own feature flag (`halloween` / `thanksgiving`),
   // off unless an admin enables it (see seasonalTheme.ts). Users can opt out in
   // Settings → General (or via the corner pill).
@@ -902,6 +906,7 @@ export const NewHome: React.FC = () => {
       handleUpdateSelectedConversation(withConversationChatTools(convBase, selectedChatTools));
 
       composerRef.current?.clear();
+      composerDraft.discard();
       setHasContent(false);
       setAttachedDocs([]);
       setUIAttachments([]);
@@ -946,6 +951,7 @@ export const NewHome: React.FC = () => {
     setDraftChatTools([]);
     savedContext.clearDraft();
     composerRef.current?.clear();
+    composerDraft.discard();
     setHasContent(false);
     setAttachedDocs([]);
     setUIAttachments([]);
@@ -1106,6 +1112,7 @@ export const NewHome: React.FC = () => {
             ref={composerRef}
             onSend={handleSend}
             onChange={(value) => {
+              composerDraft.onChange();
               setHasContent(value.trim().length > 0);
               scheduleFitHeading();
             }}

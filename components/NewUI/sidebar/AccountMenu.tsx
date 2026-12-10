@@ -22,6 +22,7 @@ import {
   IconShield,
 } from '@tabler/icons-react';
 import { signOut } from 'next-auth/react';
+import { clearDraftsBeforeSignOut } from '@/utils/app/composerDrafts';
 import HomeContext from '@/components/Home/home.context';
 import { setUIPreference } from '@/components/NewUI/UIPreferenceBanner';
 import { ThemeService } from '@/utils/whiteLabel/themeService';
@@ -237,7 +238,11 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
           {/* Log out */}
           <button
             role="menuitem"
-            onClick={() => signOut()}
+            onClick={async () => {
+              // Unsent prompt text is private to this user: drop it before leaving.
+              await clearDraftsBeforeSignOut(email);
+              signOut();
+            }}
             className={menuItem}
           >
             <IconLogout size={15} />
