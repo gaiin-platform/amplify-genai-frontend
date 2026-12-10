@@ -21,6 +21,7 @@ import { ConfigurationsTab } from "./AdminComponents/Configurations";
 import { Integration, IntegrationProviders, integrationProviders, integrationProvidersList, IntegrationSecretsMap, IntegrationsMap, ProviderSettingsMap, AdminWebSearchConfig } from "@/types/integrations";
 import { checkActiveIntegrations } from "@/services/oauthIntegrationsService";
 import { IntegrationsTab } from "./AdminComponents/Integrations";
+import { applyAdminLiveLookups } from "./adminLiveLookups";
 import { EmbeddingsTab } from "./AdminComponents/Embeddings";
 import { OpsTab } from "./AdminComponents/Ops";
 import { Pptx_TEMPLATES, Ast_Group_Data, FeatureDataTab, } from "./AdminComponents/FeatureData";
@@ -228,6 +229,7 @@ export const AdminUI: FC<Props> = ({ open, onClose }) => {
                 const nonlazyResult = await nonlazyReq;
                 if (nonlazyResult.success) {
                     const data = nonlazyResult.data;
+                    applyAdminLiveLookups(data, setCriticalErrorsConfig, setWebSearchConfig);
                 
                     setAppVars(data[AdminConfigTypes.APP_VARS] || {});
                     setAppSecrets(data[AdminConfigTypes.APP_SECRETS] || {});
