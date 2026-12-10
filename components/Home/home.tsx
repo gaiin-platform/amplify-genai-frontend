@@ -113,6 +113,7 @@ import { LayeredBuilderHost } from '@/components/NewUI/shared/LayeredBuilderHost
 import { AssistantAdminUIHost } from '@/components/NewUI/shared/AssistantAdminUIHost';
 import { UIPreferenceBanner, getUIPreference, setUIPreference, type UIPreference } from '@/components/NewUI/UIPreferenceBanner';
 import { useStableFeatureFlags } from '@/components/NewUI/shared/useStableFeatureFlags';
+import { planReselectOfOpenChat } from '@/components/NewUI/shared/sidebarActiveChat';
 import { NotebookFeatureGate } from '@/components/NewUI/shared/NotebookFeatureGate';
 import { NewUiRolloutGate } from '@/components/NewUI/shared/NewUiRolloutGate';
 import { getBrandName } from '@/utils/whiteLabel/branding';
@@ -396,7 +397,17 @@ const Home = ({
         window.dispatchEvent(new CustomEvent('openArtifactsTrigger', { detail: { isOpen: false}} ));
         window.dispatchEvent(new Event('cleanupApiKeys'));
         // if we click on the conversation we are already on, then dont do anything
-        if (selectedConversation && (conversation.id === selectedConversation.id) && isRemoteConversation(selectedConversation)) return;
+        // (from another page, still go back to the chat view)
+        const reselect = planReselectOfOpenChat(
+            page,
+            selectedConversation,
+            conversation.id,
+            !!selectedConversation && isRemoteConversation(selectedConversation),
+        );
+        if (reselect.skip) {
+            if (reselect.setPageToChat) dispatch({ field: 'page', value: 'chat' });
+            return;
+        }
         //loading 
         //old conversations that do not have IsLocal are automatically local
         if (!('isLocal' in conversation)) {
