@@ -79,6 +79,7 @@ import {
 import { buildPromptWithInstruction } from '@/components/NewUI/shared/customInstructions';
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_TEMPERATURE } from '@/utils/app/const';
 import { useStreamingConversationIds, isConversationStreaming } from '@/hooks/useChatSendService';
+import { getActiveChatId } from '@/components/NewUI/shared/sidebarActiveChat';
 
 // sessionStorage key used to hand off an initial ScheduledTask (from ScheduledTaskButton
 // elsewhere in the old UI) into the freshly-mounted NewScheduledTasksView — mirrors the
@@ -129,6 +130,9 @@ export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username })
     handleUpdateFolder,
     getDefaultModel,
   } = useContext(HomeContext);
+
+  // Shade a chat row only while the chat view is on screen (selectedConversation outlives other pages).
+  const activeChatId = getActiveChatId(page, selectedConversation);
 
   // Which chat is actually generating (the global flag alone would mark the OPEN chat).
   const streamingIds = useStreamingConversationIds();
@@ -673,7 +677,7 @@ export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username })
             <ConversationRow
               key={c.id}
               conversation={c}
-              isSelected={selectedConversation?.id === c.id}
+              isSelected={activeChatId === c.id}
               isGenerating={isGeneratingConv(c.id)}
               onSelect={() => handleSelectConversation(c)}
               onDelete={() => handleDeleteConversation(c)}
@@ -856,7 +860,7 @@ export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username })
                   <ConversationRow
                     key={c.id}
                     conversation={c}
-                    isSelected={selectedConversation?.id === c.id}
+                    isSelected={activeChatId === c.id}
                     isGenerating={isGeneratingConv(c.id)}
                     onSelect={() => handleSelectConversation(c)}
                     onDelete={() => handleDeleteConversation(c)}
@@ -881,7 +885,7 @@ export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username })
                     conversations={conversationsByFolderId.get(f.id) ?? []}
                     isOpen={openFolderIds[f.id] ?? true}
                     onToggle={() => toggleFolderOpen(f.id)}
-                    selectedConversationId={selectedConversation?.id}
+                    selectedConversationId={activeChatId}
                     isGenerating={isGeneratingConv}
                     onSelectConversation={handleSelectConversation}
                     onDeleteConversation={handleDeleteConversation}
