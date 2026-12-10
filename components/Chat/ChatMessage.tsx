@@ -36,6 +36,7 @@ import AssistantMessageHighlight from './ChatContentBlocks/AssistantMessageHighl
 import { getSettings } from '@/utils/app/settings';
 import { useStableFeatureFlags } from '@/components/NewUI/shared/useStableFeatureFlags';
 import { isDeploymentFeatureAvailable } from '@/components/NewUI/shared/deploymentFeaturePolicy';
+import { NewUIMessageEditor } from '@/components/NewUI/chat/NewUIMessageEditor';
 import { lzwCompress } from '@/utils/app/lzwCompression';
 import { inferArtifactType } from '@/utils/app/artifacts';
 import { Artifact } from '@/types/artifacts';
@@ -216,6 +217,9 @@ export const ChatMessage: FC<Props> = memo(({
     };
 
     const toggleEditing = () => {
+        // New UI: reopen from the saved text, so an edit abandoned at the
+        // "save a copy?" prompt does not come back as a stale draft.
+        if (isNewUI && !isEditing) setMessageContent(message.content);
         setIsEditing(!isEditing);
     };
 
@@ -703,6 +707,14 @@ export const ChatMessage: FC<Props> = memo(({
                         <div className="flex flex-grow">
                             {isEditing ? (
 
+                                isNewUI ? (
+                                    <NewUIMessageEditor
+                                        message={message}
+                                        handleEditMessage={handleEditMessage}
+                                        setIsEditing={setIsEditing}
+                                        messageContent={messageContent}
+                                        setMessageContent={setMessageContent}/>
+                                ) : (
                                 <UserMessageEditor
                                     message={message}
                                     handleEditMessage={handleEditMessage}
@@ -710,6 +722,7 @@ export const ChatMessage: FC<Props> = memo(({
                                     isEditing={isEditing}
                                     messageContent={messageContent}
                                     setMessageContent={setMessageContent}/>
+                                )
 
                             ) : (
                                 <div className="flex flex-grow flex-col">

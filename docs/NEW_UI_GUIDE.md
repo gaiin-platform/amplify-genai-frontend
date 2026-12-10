@@ -95,6 +95,7 @@ Everything that exists in `components/NewUI/`. Check here before building anythi
 | `ConversationComposer.tsx` | In-chat message input; attachment rail; deferred-upload send |
 | `ConversationHeader.tsx` | Chat header: title, rename, share, delete |
 | `NewUIMessageActionsLayer.tsx` | Absolute-positioned hover action row (copy/thumbs) |
+| `NewUIMessageEditor.tsx` | Inline editor for a sent user message, rendered by `ChatMessage` in place of `UserMessageEditor` when `isNewUI`: composer-style card, auto-growing textarea (max 288px, then scrolls), hint + ghost Cancel + primary Save & Submit. Esc cancels, Enter saves, Shift+Enter / touch Enter newline. Keeps `#editResponse`, `#saveTextChange`, `#cancelTextChange` — the Retry bridge (`retryFromUserMessageEl`) drives them |
 | `NewUIShareModal.tsx` | Share conversation/assistant modal |
 | `NewUIUserMessageMarkdownLayer.tsx` | Portal-based markdown render inside user bubbles |
 | `NewUITranscriptAttachmentsLayer.tsx` | Moves post-send attachment cards into a sibling surface above user bubbles |
@@ -147,7 +148,7 @@ In **Admin panel → Deployment**, scroll down to **Automatic Ordinary-Chat Rout
 | File | Purpose |
 |------|---------|
 | `CreationModalShell.tsx` | Single-column creation modal shell (1100px × min(820px,90dvh)) |
-| `ConfirmDialog.tsx` | Portalled confirmation modal; `variant='danger'/'warning'/'neutral'` |
+| `ConfirmDialog.tsx` | Portalled confirmation modal; `variant='danger'/'warning'/'neutral'`; optional `secondaryLabel` + `onSecondary` add a middle action (Cancel · secondary · confirm), used by the "Save a Copy of the Conversation?" prompt |
 | `FormControls.tsx` | The standard `TextControl` / `TextAreaControl` / `SelectControl` (real chevron) / `CheckboxControl` + `FieldError`: 36px, `--border-subtle`, focus ring, `aria-invalid` |
 | `OneTimeSecretReveal.tsx` | The one place a shown-once secret (new / rotated API key) is displayed: calm warning callout, read-only monospace field, labelled Copy ("Copied ✓" + `aria-live`), Done. `useOneTimeSecret()` holds the value and the "Have you saved this key?" rule (`guard(action)`); copying counts as saving. Never log or persist the value |
 | `IconButton.tsx` | Accessible icon button — always pass `aria-label` |

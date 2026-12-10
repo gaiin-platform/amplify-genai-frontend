@@ -245,7 +245,7 @@ function findPrecedingUserMessage(el: HTMLElement): HTMLElement | null {
 }
 
 /** Click #editPrompt on `userMsgEl`, then resubmit its textarea with a trivial no-op change. */
-function retryFromUserMessageEl(userMsgEl: HTMLElement) {
+export function retryFromUserMessageEl(userMsgEl: HTMLElement) {
   const editBtn = userMsgEl.querySelector<HTMLButtonElement>('#editPrompt');
   if (!editBtn) return;
   editBtn.click();
