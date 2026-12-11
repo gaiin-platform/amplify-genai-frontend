@@ -33,6 +33,7 @@ import {
   IconVariable,
   IconX,
 } from '@tabler/icons-react';
+import dynamic from 'next/dynamic';
 import React, {
   FC,
   useCallback,
@@ -76,8 +77,6 @@ import {
 import { ConversationStorage } from '@/types/conversationStorage';
 import {
   AdminWebSearchConfig,
-  Integration,
-  IntegrationProviders,
   IntegrationSecretsMap,
   IntegrationsMap,
   ProviderSettingsMap,
@@ -93,11 +92,14 @@ import {
 
 import HomeContext from '@/components/Home/home.context';
 
-import { CriticalErrorTrackingTab } from '@/components/Admin/AdminComponents/Critical_Error_Tracking';
-import { applyAdminLiveLookups } from '@/components/Admin/adminLiveLookups';
 import {
+  ConnectorsLoadStatus,
+  mergeSupportedIntegrations,
+  shouldLoadConnectors,
+} from '@/components/Admin/adminConnectorsLoad';
+import { applyAdminLiveLookups } from '@/components/Admin/adminLiveLookups';
+import type {
   Ast_Group_Data,
-  FeatureDataTab,
   Pptx_TEMPLATES,
 } from '@/components/Admin/AdminComponents/FeatureData';
 import { FeatureFlagsTab } from '@/components/Admin/AdminComponents/FeatureFlags';
@@ -106,16 +108,14 @@ import {
   SupportedModelsTab,
   emptySupportedModel,
 } from '@/components/Admin/AdminComponents/SupportedModels';
-import {
+import type {
   Amplify_Groups,
   CriticalErrorsConfig,
   EmailSupport,
   PromptCostAlert,
 } from '@/components/Admin/AdminUI';
-import { UserCostsModal } from '@/components/Admin/UserCostModal';
 import { REVALIDATE_ROLLOUT_EVENT } from '@/components/NewUI/UIPreferenceBanner';
 import { AdminsCard } from '@/components/NewUI/settings/admin/AdminsCard';
-import { RagMigrationTab } from '@/components/NewUI/settings/admin/RagMigrationTab';
 import { ConfigurationsTab } from '@/components/NewUI/settings/admin/ConfigurationsTab';
 import { DeploymentFeaturesTab } from '@/components/NewUI/settings/admin/DeploymentFeaturesTab';
 import { SystemPromptsTab } from '@/components/NewUI/settings/admin/SystemPromptsTab';
@@ -135,6 +135,34 @@ export const loadingState = (
     variant="inline"
     message="Loading admin configuration…"
   />
+);
+
+// ── Heavy tabs, loaded the first time they are opened ────────────────────────
+const CriticalErrorTrackingTab = dynamic(
+  () =>
+    import('@/components/Admin/AdminComponents/Critical_Error_Tracking').then(
+      (mod) => mod.CriticalErrorTrackingTab,
+    ),
+  { ssr: false, loading: () => loadingState },
+);
+const FeatureDataTab = dynamic(
+  () =>
+    import('@/components/Admin/AdminComponents/FeatureData').then(
+      (mod) => mod.FeatureDataTab,
+    ),
+  { ssr: false, loading: () => loadingState },
+);
+const UserCostsModal = dynamic(
+  () =>
+    import('@/components/Admin/UserCostModal').then((mod) => mod.UserCostsModal),
+  { ssr: false, loading: () => loadingState },
+);
+const RagMigrationTab = dynamic(
+  () =>
+    import('@/components/NewUI/settings/admin/RagMigrationTab').then(
+      (mod) => mod.RagMigrationTab,
+    ),
+  { ssr: false, loading: () => loadingState },
 );
 
 // ── Nav definition ────────────────────────────────────────────────────────────
@@ -351,6 +379,14 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
   const [providerSettings, setProviderSettings] = useState<ProviderSettingsMap>(
     {},
   );
+  // The connector provider requests (one per provider) are sent when the Connectors tab is first
+  // opened, not on load. `supportedIntegrationsRef` holds the saved connector config from the load,
+  // to merge into the providers' lists when they arrive; `connectorsGenerationRef` lets a reload
+  // discard the answer of a request that was still in flight.
+  const connectorsStatusRef = useRef<ConnectorsLoadStatus>('idle');
+  const supportedIntegrationsRef = useRef<IntegrationsMap | null>(null);
+  const connectorsGenerationRef = useRef(0);
+  const [connectorsLoading, setConnectorsLoading] = useState(false);
   const [webSearchConfig, setWebSearchConfig] =
     useState<AdminWebSearchConfig | null>(null);
   const [hasChildModalOpen, setHasChildModalOpen] = useState<boolean>(false);
@@ -365,9 +401,15 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
     useState<boolean>(false);
 
   // ── Tab list (dynamic, based on loaded data) ──────────────────────────────
+  // The Connectors tab is offered whenever the deployment has the connectors feature, even before
+  // the provider lists (fetched on first open) are in.
+  const connectorsEnabled = Object.keys(features).includes('integrations');
   const tabs: AdminNavItem[] = [
     ...BASE_ADMIN_TABS,
-    ...(integrations || featureFlags.webSearch || features.webSearch?.enabled
+    ...(integrations ||
+    connectorsEnabled ||
+    featureFlags.webSearch ||
+    features.webSearch?.enabled
       ? [
           {
             id: 'Integrations' as AdminTab,
@@ -416,40 +458,43 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
     'rounded-r border border-neutral-500 px-4 py-1 dark:bg-[#40414F] bg-gray-200 dark:text-neutral-100 text-neutral-900 shadow focus:outline-none dark:border-neutral-800 dark:border-opacity-50';
 
   // ── Integrations ──────────────────────────────────────────────────────────
-  const mergeIntegrationLists = (
-    supported: Integration[] | undefined,
-    base: Integration[] | undefined,
-  ): Integration[] => {
-    if (!supported) return base || [];
-    if (!base) return [];
-    const lookup = new Map(supported.map((i) => [i.id, i]));
-    return base.map((i: Integration) => lookup.get(i.id) ?? i);
-  };
-
-  const getActiveIntegrations = async (supported: IntegrationsMap | null) => {
-    const result = await checkActiveIntegrations(integrationProvidersList);
-    const map: IntegrationsMap = result.integrationLists;
-    if (supported) {
-      Object.keys(map).forEach((k) => {
-        const key = k as IntegrationProviders;
-        map[key] = mergeIntegrationLists(supported[key], map[key]);
-      });
-    }
-    if (Object.keys(map).length > 0) {
-      setIntegrations(map);
-      setIntegrationSecrets(result.secrets);
+  const loadConnectors = async () => {
+    const generation = connectorsGenerationRef.current;
+    connectorsStatusRef.current = 'loading';
+    setConnectorsLoading(true);
+    let loaded = false;
+    try {
+      const result = await checkActiveIntegrations(integrationProvidersList);
+      if (generation !== connectorsGenerationRef.current) return;
+      const map = mergeSupportedIntegrations(
+        result.integrationLists,
+        supportedIntegrationsRef.current,
+      );
+      if (Object.keys(map).length > 0) {
+        setIntegrations(map);
+        setIntegrationSecrets(result.secrets);
+        loaded = true;
+      }
+    } finally {
+      // An empty answer (every provider failed) or an error may be retried the next time the tab opens.
+      if (generation === connectorsGenerationRef.current) {
+        connectorsStatusRef.current = loaded ? 'loaded' : 'idle';
+        setConnectorsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     if (
-      !stillLoadingData &&
-      !integrations &&
-      Object.keys(features).includes('integrations')
-    ) {
-      getActiveIntegrations(null);
-    }
-  }, [features]);
+      shouldLoadConnectors({
+        activeTab,
+        fastLoaded,
+        enabled: connectorsEnabled,
+        status: connectorsStatusRef.current,
+      })
+    )
+      loadConnectors();
+  }, [activeTab, fastLoaded, connectorsEnabled]);
 
   // ── Load data ─────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -457,6 +502,13 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
       setLoadData(false);
       setFastLoaded(false);
       setStillLoadingData(true);
+      // A (re)load starts the connectors over: they are fetched again the next time the tab is open.
+      connectorsGenerationRef.current += 1;
+      connectorsStatusRef.current = 'idle';
+      supportedIntegrationsRef.current = null;
+      setConnectorsLoading(false);
+      setIntegrations(null);
+      setIntegrationSecrets({});
       const nonlazyReq = getAdminConfigs();
       const lazyResult = await getAdminConfigs(true);
 
@@ -478,7 +530,7 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
                   provSet[p].azure_admin_consent_provided = false;
               }
             });
-            getActiveIntegrations(intList);
+            supportedIntegrationsRef.current = intList;
             setProviderSettings(provSet);
           }
         }
@@ -1381,6 +1433,7 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
         ) : (
           <IntegrationsTab
             integrations={integrations}
+            connectorsLoading={connectorsLoading}
             setIntegrations={setIntegrations}
             integrationSecrets={integrationSecrets}
             setIntegrationSecrets={setIntegrationSecrets}

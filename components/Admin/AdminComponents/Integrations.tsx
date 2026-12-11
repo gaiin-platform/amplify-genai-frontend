@@ -13,6 +13,8 @@ import { WebSearchIntegration } from "./WebSearchIntegration";
 
 interface Props {
     integrations: IntegrationsMap | null;
+    /** True while the connector lists are being fetched (the new admin panel fetches them on first open). */
+    connectorsLoading?: boolean;
     setIntegrations: (i: IntegrationsMap) => void;
 
     integrationSecrets: IntegrationSecretsMap;
@@ -57,7 +59,7 @@ const ConnectorProviderSection: FC<{
     );
 };
 
-export const IntegrationsTab: FC<Props> = ({integrations, setIntegrations, integrationSecrets, setIntegrationSecrets, azureAdminConsentProvided, setAzureAdminConsentProvided, webSearchConfig, setWebSearchConfig, updateUnsavedConfigs}) => {
+export const IntegrationsTab: FC<Props> = ({integrations, connectorsLoading, setIntegrations, integrationSecrets, setIntegrationSecrets, azureAdminConsentProvided, setAzureAdminConsentProvided, webSearchConfig, setWebSearchConfig, updateUnsavedConfigs}) => {
     const { state: { featureFlags } } = useContext(HomeContext);
 
     const [secretsHasChanges, setSecretsHasChanges] = useState<string[]>([]);
@@ -119,6 +121,10 @@ export const IntegrationsTab: FC<Props> = ({integrations, setIntegrations, integ
                     setConfig={setWebSearchConfig}
                     updateUnsavedConfigs={() => updateUnsavedConfigs(AdminConfigTypes.WEB_SEARCH)}
                 />
+            )}
+
+            {!integrations && connectorsLoading && (
+                <p role="status" className="text-sm text-[--text-secondary]">Loading connectors…</p>
             )}
 
             {integrations && (
