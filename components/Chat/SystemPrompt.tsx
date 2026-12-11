@@ -19,6 +19,7 @@ import { VariableModal } from './VariableModal';
 import {Model} from "@/types/model";
 import {AttachedDocument} from "@/types/attacheddocument";
 import {fillInTemplate} from "@/utils/app/prompts";
+import { customInstructionsOptionFor } from '@/utils/app/systemPromptSelection';
 
 interface Props {
   models: Model[];
@@ -44,7 +45,9 @@ export const SystemPrompt: FC<Props> = ({
   const [variables, setVariables] = useState<string[]>([]);
   const [isModalVisible, setIsModalVisible] = useState(false);
 
-  const [selectedPromptId, setSelectedPromptId] = useState<string>("default");
+  const [selectedPromptId, setSelectedPromptId] = useState<string>(() =>
+    customInstructionsOptionFor(conversation?.prompt, prompts),
+  );
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const promptListRef = useRef<HTMLUListElement | null>(null);
 
@@ -186,6 +189,14 @@ export const SystemPrompt: FC<Props> = ({
       setValue(DEFAULT_SYSTEM_PROMPT);
     }
   }, [conversation]);
+
+  // Keep the selector in step with the conversation (a new chat can inherit the previous
+  // chat's instructions, and switching chats changes them).
+  useEffect(() => {
+    setSelectedPromptId((current) =>
+      customInstructionsOptionFor(conversation?.prompt, prompts, current),
+    );
+  }, [conversation?.id, conversation?.prompt, prompts]);
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
