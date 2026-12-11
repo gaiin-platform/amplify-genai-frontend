@@ -465,6 +465,13 @@ export const Chat = memo(({stopConversationRef, newUi = false}: Props) => {
         }, [selectedModelId]);
 
 
+        // Show the selected conversation's response length (e.g. one inherited from the previous
+        // chat) instead of whatever the slider was last set to. Only runs when the chat changes.
+        useEffect(() => {
+            setResponseSliderState(calculateInitSliderValue(selectedConversation?.maxTokens));
+        }, [selectedConversation?.id]);
+
+
         const handleResponseTokenChange = (r: number) => {
             if (selectedConversation) {
                 const model: Model | undefined = getSelectModel();

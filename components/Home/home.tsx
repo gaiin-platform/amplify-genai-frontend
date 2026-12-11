@@ -17,6 +17,7 @@ import {
     cleanConversationHistory,
 } from '@/utils/app/clean';
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_TEMPERATURE } from '@/utils/app/const';
+import { inheritedSystemPrompt } from '@/utils/app/systemPromptSelection';
 import {
     saveConversations,
     saveConversationDirect,
@@ -636,8 +637,9 @@ const Home = ({
             name: t('New Conversation'),
             messages: [],
             model: lastConversation?.model ?? (defaultModelId ? availableModels[defaultModelId] : Object.values(availableModels)[0]),
-            prompt: DEFAULT_SYSTEM_PROMPT,
+            prompt: inheritedSystemPrompt(lastConversation?.prompt, promptsRef.current),
             temperature: lastConversation?.temperature ?? DEFAULT_TEMPERATURE,
+            ...(lastConversation?.maxTokens ? { maxTokens: lastConversation.maxTokens } : {}),
             folderId: folder.id,
             promptTemplate: null,
             isLocal: getIsLocalStorageSelection(storageSelection),
@@ -1577,8 +1579,9 @@ const Home = ({
                     name: t('New Conversation'),
                     messages: [],
                     model: (defaultModel ?? {id:'', name: '', description: '', inputContextWindow: 0, supportsImages: false, supportsReasoning: false}) as Model, 
-                    prompt: DEFAULT_SYSTEM_PROMPT,
+                    prompt: inheritedSystemPrompt(lastConversation?.prompt, promptsRef.current),
                     temperature: lastConversation?.temperature ?? DEFAULT_TEMPERATURE,
+                    ...(lastConversation?.maxTokens ? { maxTokens: lastConversation.maxTokens } : {}),
                     folderId: folder.id,
                     promptTemplate: null,
                     isLocal: getIsLocalStorageSelection(storageSelection),
