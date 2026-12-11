@@ -1043,6 +1043,44 @@ export const Chat = memo(({stopConversationRef, newUi = false}: Props) => {
             if (!messageIsStreaming) handleScrollUp();
         };
 
+        // Custom Instructions, Temperature and Response Length for the selected conversation. Shown in the
+        // new-conversation card and in the panel the model name opens inside an existing conversation.
+        const renderAdvancedConversationSettings = () => !selectedConversation ? null : (
+            <>
+                <SystemPrompt
+                    models={filteredModels}
+                    handleUpdateModel={handleUpdateModel}
+                    conversation={selectedConversation}
+                    prompts={promptsRef.current}
+                    onChangePrompt={(prompt) =>
+                        handleUpdateConversation(selectedConversation, {
+                            key: 'prompt',
+                            value: prompt,
+                        })
+                    }
+                />
+                <TemperatureSlider
+                    key={`temperature-${selectedConversation?.id}`}
+                    initialTemperature={selectedConversation?.temperature}
+                    onChangeTemperature={(temperature) =>
+                        handleUpdateConversation(selectedConversation, {
+                            key: 'temperature',
+                            value: temperature,
+                        })
+                    }
+                />
+
+                <ResponseTokensSlider
+                    key={`response-tokens-${selectedConversation?.id}`}
+                    responseSliderState={responseSliderState}
+                    onResponseTokenRatioChange={(r) => {
+                        setResponseSliderState(r);
+                        handleResponseTokenChange(r);
+                    }}
+                />
+            </>
+        );
+
         const enforcesGroupTypes = () => selectedAssistant?.definition?.data && Object.keys(selectedAssistant?.definition?.data?.groupTypeData || {}).length > 0;
                                                     
         const getGroupTypeSelector = (ast: Assistant | null) => {
@@ -1385,35 +1423,7 @@ export const Chat = memo(({stopConversationRef, newUi = false}: Props) => {
                                                 { enforcesGroupTypes() ? <> {getGroupTypeSelector(selectedAssistant)} </> :
                                                     ( showAdvancedConvSettings && 
                                                     <>
-                                                        <SystemPrompt
-                                                            models={filteredModels}
-                                                            handleUpdateModel={handleUpdateModel}
-                                                            conversation={selectedConversation}
-                                                            prompts={promptsRef.current}
-                                                            onChangePrompt={(prompt) =>
-                                                                handleUpdateConversation(selectedConversation, {
-                                                                    key: 'prompt',
-                                                                    value: prompt,
-                                                                })
-                                                            }
-                                                        />
-                                                        <TemperatureSlider
-                                                            onChangeTemperature={(temperature) =>
-                                                                handleUpdateConversation(selectedConversation, {
-                                                                    key: 'temperature',
-                                                                    value: temperature,
-                                                                })
-                                                            }
-                                                        />
-
-                                                        <ResponseTokensSlider
-                                                            responseSliderState={responseSliderState}
-                                                            onResponseTokenRatioChange={(r) => {
-                                                                setResponseSliderState(r);
-                                                                handleResponseTokenChange(r);
-                                                            }}
-                                                        />
-                                                    
+                                                        {renderAdvancedConversationSettings()}
                                                     </>)
                                                 }
                                                 {isPromptTemplateDialogVisible && selectedConversation.promptTemplate && (
@@ -1723,8 +1733,10 @@ export const Chat = memo(({stopConversationRef, newUi = false}: Props) => {
                                             className="flex flex-col md:gap-6 md:py-3 md:pt-6 lg:px-0 mx-16 ">
                                             { showSettings && !availableAstModelId(selectedAssistant?.definition?.data?.model) &&
                                                 <div
-                                                    className="border-b border-neutral-200 p-4 dark:border-neutral-600 md:rounded-lg md:border custom-shadow">
+                                                    id="conversationSettingsPanel"
+                                                    className="flex flex-col space-y-4 border-b border-neutral-200 p-4 dark:border-neutral-600 md:rounded-lg md:border custom-shadow">
                                                     <ModelSelect modelId={selectedModelId}/>
+                                                    {!enforcesGroupTypes() && renderAdvancedConversationSettings()}
                                                 </div>
                                             }
                                             {/* <div
