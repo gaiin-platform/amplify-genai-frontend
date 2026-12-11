@@ -5,6 +5,7 @@ import { IconPlus, IconTrash } from "@tabler/icons-react";
 
 import InputsMap from "@/components/ReusableComponents/InputMap";
 import Checkbox from "@/components/ReusableComponents/CheckBox";
+import { MODEL_ENDPOINTS_LABEL } from "@/utils/app/admin";
 
 interface Props {
     openAiEndpoints: OpenAIModelsConfig;
@@ -54,7 +55,7 @@ export const OpenAIEndpointsTab: FC<Props> = ({openAiEndpoints, setOpenAiEndpoin
     return <div className="admin-style-settings-card">
         <div className="admin-style-settings-card-header">
             <div className="flex flex-row items-center gap-3 mb-2">
-                <h3 className="admin-style-settings-card-title">OpenAI Endpoints</h3>
+                <h3 className="admin-style-settings-card-title">{MODEL_ENDPOINTS_LABEL}</h3>
                 <button
                     title='Add Model'
                     id={`addModelButton`}
@@ -301,7 +302,7 @@ export const OpenAIEndpointsTab: FC<Props> = ({openAiEndpoints, setOpenAiEndpoin
                                 <div className="w-full">
                                     <InputsMap
                                         id = {`${AdminConfigTypes.OPENAI_ENDPOINTS}-${modelName}-${index}`}
-                                        inputs={[ {label: 'Url', key: 'url', placeholder: 'OpenAI Endpoint'},
+                                        inputs={[ {label: 'Url', key: 'url', placeholder: 'Endpoint URL'},
                                                 {label: 'Key', key: 'key', placeholder: 'Api key'},
                                                 ]}
                                         state ={{url : endpoint.url, 
@@ -329,6 +330,6 @@ export const OpenAIEndpointsTab: FC<Props> = ({openAiEndpoints, setOpenAiEndpoin
                 })
             })}
         </div>
-        : <>No OpenAi Endpoints Retrieved</>}
+        : <>No {MODEL_ENDPOINTS_LABEL} Retrieved</>}
     </div>
 }
