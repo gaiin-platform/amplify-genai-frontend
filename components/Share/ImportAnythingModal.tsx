@@ -5,6 +5,7 @@ import React, {FC, useContext, useEffect, useRef, useState} from "react";
 import {Prompt} from "@/types/prompt";
 import {createExport, importData} from "@/utils/app/importExport";
 import {loadSharedItem} from "@/services/shareService";
+import {saveImportedAssistants} from "@/services/importedAssistantsService";
 import styled, {keyframes} from "styled-components";
 import {FiCommand} from "react-icons/fi";
 import {ExportFormatV4, LatestExportFormat} from "@/types/export";
@@ -231,6 +232,9 @@ export const ImportAnythingModal: FC<ImportModalProps> = (
         saveFolders(folders);
         homeDispatch({field: 'prompts', value: prompts});
         savePrompts(prompts);
+        // Keep imported assistants on the server too, so they are there when signing in from another browser.
+        const importedIds = new Set(cleanedUpExport.prompts.map((p: Prompt) => p.id));
+        saveImportedAssistants(prompts.filter((p: Prompt) => importedIds.has(p.id)));
 
         onImport(exportData);
         resetSelection();

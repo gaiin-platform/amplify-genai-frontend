@@ -78,6 +78,8 @@ import { DEFAULT_ASSISTANT } from '@/types/assistant';
 import { deleteAssistant, listAssistants, listLayeredAssistants } from '@/services/assistantService';
 import { LayeredAssistant } from '@/types/layeredAssistant';
 import { filterAstsByFeatureFlags, getAssistant, isAssistant, syncAssistants } from '@/utils/app/assistants';
+import { isImportedAssistantPrompt } from '@/utils/app/importedAssistants';
+import { listSavedImportedAssistants, saveImportedAssistants } from '@/services/importedAssistantsService';
 import { CONVERSATION_SAVE_CONFLICT_EVENT, fetchAllRemoteConversations, fetchRemoteConversation, replayPendingConversationSync, setConversationSyncUser, uploadConversation } from '@/services/remoteConversationService';
 import {killRequest as killReq} from "@/services/chatService";
 import { addDateAttribute, getFullTimestamp, getDateName } from '@/utils/app/date';
@@ -1262,8 +1264,20 @@ const Home = ({
         const fetchAssistants = async (promptList:Prompt[], foldersList: FolderInterface[]) => {
             console.log("Fetching Assistants...");
             try {
-                const assistants = await listAssistants();
-                if (assistants) return syncAssistants(assistants, promptList, foldersList.map(f => f.id));
+                const [assistants, savedImported] = await Promise.all([listAssistants(), listSavedImportedAssistants()]);
+                if (assistants) {
+                    const synced = await syncAssistants(assistants, promptList, foldersList.map(f => f.id), savedImported ?? []);
+                    // Imported assistants only kept in this browser (imported before they were saved server-side, or by a
+                    // path that does not save) are uploaded so they follow the user. Skipped if the read failed.
+                    if (savedImported) {
+                        const savedIds = new Set(savedImported.map((p: Prompt) => p.id));
+                        // (assistants the server already lists, such as ones shared with the user, are not imports)
+                        const listedIds = new Set(assistants.map((a: any) => a.id));
+                        const notSaved = synced.filter((p: Prompt) => isImportedAssistantPrompt(p) && !savedIds.has(p.id) && !listedIds.has(p.id));
+                        if (notSaved.length > 0) saveImportedAssistants(notSaved);
+                    }
+                    return synced;
+                }
             } catch (e) {
                 console.log("Failed to  list assistants: ", e);
             }
