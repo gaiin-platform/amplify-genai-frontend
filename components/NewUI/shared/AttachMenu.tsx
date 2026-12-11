@@ -35,6 +35,7 @@ import {
   IconFileText,
   IconCode,
   IconMessageCircle,
+  IconDatabase,
   IconFileDescription,
   IconLoader2,
   IconRefresh,
@@ -100,7 +101,7 @@ import { useStableFeatureFlags } from './useStableFeatureFlags';
 import { getAvailableManualChatTools, type ManualChatTool } from './conversationChatTools';
 import { getUserWebSearchEnabled } from './userWebSearch';
 import { isDeploymentFeatureAvailable } from './deploymentFeaturePolicy';
-import { ArtifactLibraryPicker, ConversationContextPicker } from './SavedContextPickers';
+import { ArtifactLibraryPicker, ConversationContextPicker, DatasourceContextPicker } from './SavedContextPickers';
 import type { SavedChatContextControls } from './useSavedChatContext';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -320,11 +321,13 @@ const SubmenuRowEl = React.forwardRef<
     label: string;
     isOpen: boolean;
     disabled?: boolean;
+    /** Short status shown before the chevron (e.g. "2 of 3"). */
+    badge?: string;
     onMouseEnter: () => void;
     onMouseLeave: () => void;
     onClick: () => void;
   }
->(({ icon, label, isOpen, disabled, onMouseEnter, onMouseLeave, onClick }, ref) => (
+>(({ icon, label, isOpen, disabled, badge, onMouseEnter, onMouseLeave, onClick }, ref) => (
   <button
     ref={ref}
     type="button"
@@ -358,6 +361,7 @@ const SubmenuRowEl = React.forwardRef<
       {icon}
     </span>
     <span style={{ flex: 1 }}>{label}</span>
+    {badge && <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{badge}</span>}
     <IconChevronRight size={14} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
   </button>
 ));
@@ -1677,7 +1681,7 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
   const featureFlags = useStableFeatureFlags();
 
   const [primaryOpen, setPrimaryOpen] = useState(false);
-  const [submenu, setSubmenu] = useState<'connectors' | 'library' | 'assistant' | 'skills' | 'workflows' | 'artifacts' | 'conversations' | null>(null);
+  const [submenu, setSubmenu] = useState<'connectors' | 'library' | 'assistant' | 'skills' | 'workflows' | 'artifacts' | 'conversations' | 'datasources' | null>(null);
   // A clicked submenu stays open even if the pointer leaves its trigger row. This
   // prevents the hover-close timer from dismissing an option the user selected.
   const submenuPinnedRef = useRef(false);
@@ -1783,7 +1787,10 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
   const userAllowsWebSearch = getUserWebSearchEnabled();
   const manualToolActive = manualTools.some((tool) => selectedChatTools.includes(tool) && (tool !== 'webSearch' || userAllowsWebSearch));
   const hasSavedContext = !!(savedContext?.artifactChips.length || savedContext?.conversationEntries.length);
-  const anyToggleActive = !isDefaultAssistant || selectedActions.length > 0 || selectedSkillIds.length > 0 || !!selectedWorkflow || hasSavedContext || manualToolActive;
+  // Only chats that already hold datasources get the on/off list (nothing to switch in a new chat).
+  const datasourceCounts = savedContext?.datasources.counts;
+  const hasDisabledDatasources = !!datasourceCounts?.disabled;
+  const anyToggleActive = hasDisabledDatasources || !isDefaultAssistant || selectedActions.length > 0 || selectedSkillIds.length > 0 || !!selectedWorkflow || hasSavedContext || manualToolActive;
 
   // Feature gates
   const showFiles = featureFlags.uploadDocuments;
@@ -1803,6 +1810,7 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
   const workflowBlocked = workflowBlockReason({
     assistantData: isDefaultAssistant ? null : selectedAssistant?.definition?.data,
   });
+  const showDatasources = !!savedContext && !!datasourceCounts && datasourceCounts.total > 0;
   const showArtifacts = !!savedContext && featureFlags.artifacts === true && isDeploymentFeatureAvailable(featureFlags, 'artifacts');
   const hasGroup1 = showFiles || showLibrary || showAssistant || showSkills || !!savedContext;
   const hasGroup2 = showConnectors || showWorkflows || showActions || manualTools.length > 0;
@@ -1890,6 +1898,7 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
   const workflowsRowRef = useRef<HTMLButtonElement>(null);
   const artifactRowRef = useRef<HTMLButtonElement>(null);
   const conversationRowRef = useRef<HTMLButtonElement>(null);
+  const datasourceRowRef = useRef<HTMLButtonElement>(null);
   const primaryPanelRef = useRef<HTMLDivElement | null>(null);
 
   // ── Submenu positioning (Phase 48 / Fix 3) ────────────────────────────────
@@ -1934,7 +1943,7 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
   } as any);
 
   const savedContextFloating = useFloating({
-    open: submenu === 'artifacts' || submenu === 'conversations',
+    open: submenu === 'artifacts' || submenu === 'conversations' || submenu === 'datasources',
     placement: SUBMENU_PLACEMENT,
     middleware: submenuMiddleware(),
     whileElementsMounted: autoUpdate,
@@ -1951,6 +1960,7 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
     if (submenu === 'workflows') workflowsFloating.refs.setReference(workflowsRowRef.current);
     if (submenu === 'artifacts') savedContextFloating.refs.setReference(artifactRowRef.current);
     if (submenu === 'conversations') savedContextFloating.refs.setReference(conversationRowRef.current);
+    if (submenu === 'datasources') savedContextFloating.refs.setReference(datasourceRowRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [submenu]);
 
@@ -2098,6 +2108,12 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
                     isOpen={submenu === 'conversations'} onMouseEnter={() => openSubmenu('conversations')}
                     onMouseLeave={cancelClose} onClick={() => toggleSubmenuFromClick('conversations')} />
                 )}
+                {showDatasources && datasourceCounts && (
+                  <SubmenuRowEl ref={datasourceRowRef} icon={<IconDatabase size={18} />} label="Datasources"
+                    badge={`${datasourceCounts.active} of ${datasourceCounts.total}`}
+                    isOpen={submenu === 'datasources'} onMouseEnter={() => openSubmenu('datasources')}
+                    onMouseLeave={cancelClose} onClick={() => toggleSubmenuFromClick('datasources')} />
+                )}
                 {showSkills && (
                   <SubmenuRowEl
                     ref={skillsRowRef}
@@ -2227,9 +2243,10 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
               </div>
             )}
 
-            {savedContext && ((submenu === 'artifacts' && showArtifacts) || submenu === 'conversations') && (
+            {savedContext && ((submenu === 'artifacts' && showArtifacts) || submenu === 'conversations' || (submenu === 'datasources' && showDatasources)) && (
               <div ref={savedContextFloating.refs.setFloating} style={submenuStyle(savedContextFloating, 'attachMenuEnter')} onMouseEnter={cancelClose}>
-                {submenu === 'artifacts' ? <ArtifactLibraryPicker controls={savedContext} onClose={closeAll} /> : (
+                {submenu === 'artifacts' ? <ArtifactLibraryPicker controls={savedContext} onClose={closeAll} />
+                  : submenu === 'datasources' ? <DatasourceContextPicker controls={savedContext} onClose={closeAll} /> : (
                   <ConversationContextPicker controls={savedContext} conversations={conversations ?? []}
                     currentId={savedContext.conversationId} onClose={closeAll} />
                 )}

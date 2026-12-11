@@ -1,5 +1,12 @@
 import { IconCheck, IconChevronLeft, IconLoader2 } from '@tabler/icons-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import {
+  type ReactElement,
+  type ReactNode,
+  cloneElement,
+  isValidElement,
+  useEffect,
+  useState,
+} from 'react';
 
 import { useConversationContextLoader } from '@/hooks/useConversationContextLoader';
 
@@ -10,6 +17,7 @@ import { isLocalConversation } from '@/utils/app/conversation';
 import type { Conversation } from '@/types/chat';
 
 import { buildArtifactLibraryItems } from './artifactLibraryModel';
+import { resolveDataSourceType } from './DataSourceCard';
 import { artifactAttachmentKey } from './savedChatContext';
 import type { SavedChatContextControls } from './useSavedChatContext';
 
@@ -22,12 +30,14 @@ function PickerPanel({
   search,
   onSearch,
   onClose,
+  footer,
   children,
 }: {
   title: string;
   search?: string;
   onSearch?: (value: string) => void;
   onClose: () => void;
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -73,6 +83,14 @@ function PickerPanel({
       >
         {children}
       </div>
+      {footer && (
+        <div
+          className="border-t px-2.5 py-2"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          {footer}
+        </div>
+      )}
     </section>
   );
 }
@@ -360,6 +378,79 @@ export function ConversationContextPicker({
           })}
         </>
       )}
+    </PickerPanel>
+  );
+}
+
+/**
+ * Switch the chat's attached documents on or off. Off documents stay in the
+ * transcript but are not sent to the model (`removedDocumentIds`).
+ */
+export function DatasourceContextPicker({
+  controls,
+  onClose,
+}: {
+  controls: SavedChatContextControls;
+  onClose: () => void;
+}) {
+  const { items, removedIds, counts, toggle, setAll } = controls.datasources;
+
+  return (
+    <PickerPanel
+      title="Datasources"
+      onClose={onClose}
+      footer={
+        counts.total > 0 && (
+          <div className="flex items-center justify-between gap-2">
+            <span role="status" style={{ color: 'var(--text-secondary)' }}>
+              {counts.active} of {counts.total} active
+            </span>
+            <button
+              type="button"
+              onClick={() => setAll(counts.allDisabled)}
+              style={buttonStyle}
+            >
+              {counts.allDisabled ? 'Enable all' : 'Disable all'}
+            </button>
+          </div>
+        )
+      }
+    >
+      <p className="p-2 pt-1" style={{ color: 'var(--text-secondary)' }}>
+        Unchecked datasources stay in the chat but are not sent to the AI.
+      </p>
+      {!items.length && <p className="p-2">No datasources in this chat yet.</p>}
+      <ul aria-label="Datasources in this chat">
+        {items.map((source) => {
+          const active = !removedIds.includes(source.id);
+          const name = source.name || 'Untitled document';
+          const { icon, color } = resolveDataSourceType(name, source.type);
+          return (
+            <li key={source.id}>
+              <label
+                className={`${rowClass} cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-[var(--accent)]`}
+                title={name}
+                style={{ opacity: active ? 1 : 0.6 }}
+              >
+                <input
+                  type="checkbox"
+                  checked={active}
+                  onChange={() => toggle(source.id)}
+                  style={{ accentColor: 'var(--accent)' }}
+                />
+                <span
+                  aria-hidden="true"
+                  className="flex shrink-0 items-center"
+                  style={{ color }}
+                >
+                  {isValidElement(icon) ? cloneElement(icon as ReactElement, { size: 18 }) : icon}
+                </span>
+                <span className="min-w-0 flex-1 truncate">{name}</span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
     </PickerPanel>
   );
 }

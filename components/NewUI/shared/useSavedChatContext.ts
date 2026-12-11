@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { getArtifact } from '@/services/artifactsService';
 
@@ -8,6 +8,13 @@ import {
   type ArtifactLibraryItem,
   hydrateArtifactLibraryItem,
 } from './artifactLibraryModel';
+import {
+  collectConversationDatasources,
+  countDatasources,
+  getRemovedDocumentIds,
+  setAllDatasources,
+  toggleDatasource,
+} from './datasourceToggles';
 import {
   type SavedChatContext,
   artifactAttachmentKey,
@@ -58,6 +65,28 @@ export function useSavedChatContext(
     } else {
       setDraft(next);
     }
+  };
+
+  // Datasources already attached to this chat, and which of them are switched
+  // off (`removedDocumentIds`, same field the classic Conversation Context uses).
+  const messages = conversation?.messages;
+  const datasourceItems = useMemo(
+    () => collectConversationDatasources({ messages: messages ?? [] }),
+    [messages],
+  );
+  const removedDocumentIds = getRemovedDocumentIds(conversation);
+  const datasourceCounts = countDatasources(datasourceItems, removedDocumentIds);
+  // Reads the latest conversation (not the rendered one) so two quick toggles
+  // before a re-render build on each other instead of the second undoing the first.
+  const setRemovedDocumentIds = (
+    change: (removed: string[]) => string[],
+  ) => {
+    const current = latest.current;
+    if (!current.conversation) return;
+    const removed = getRemovedDocumentIds(current.conversation);
+    const next = change(removed);
+    current.conversation = { ...current.conversation, removedDocumentIds: next };
+    current.updateConversation(current.conversation);
   };
 
   const attachArtifact = async (item: ArtifactLibraryItem) => {
@@ -151,6 +180,17 @@ export function useSavedChatContext(
       )
         ? 'An artifact failed to load. Retry or remove it to send.'
         : 'Please wait for the attached artifacts to finish loading.';
+    },
+    datasources: {
+      items: datasourceItems,
+      removedIds: removedDocumentIds,
+      counts: datasourceCounts,
+      toggle: (id: string) =>
+        setRemovedDocumentIds((removed) => toggleDatasource(removed, id)),
+      setAll: (enabled: boolean) =>
+        setRemovedDocumentIds((removed) =>
+          setAllDatasources(datasourceItems, removed, enabled),
+        ),
     },
     draft,
     clearDraft: () => setDraft({}),
