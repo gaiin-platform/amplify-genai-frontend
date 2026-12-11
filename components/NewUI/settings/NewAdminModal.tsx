@@ -6,7 +6,7 @@
  * All tab content components are the same (unchanged).
  *
  * Tabs (as left-rail nav items):
- *   Configurations | Supported Models | Application Variables | OpenAI Endpoints
+ *   Configurations | Supported Models | Application Variables | LLM Endpoints
  *   Feature Flags  | Feature Data     | Ops | Embeddings
  *   Connectors (conditional) | Critical Errors (conditional)
  *
