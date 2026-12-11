@@ -65,7 +65,7 @@ import { getUserWebSearchEnabled, setUserWebSearchEnabled, WEB_SEARCH_LEVEL3_INF
 import { getDeploymentFeatureAvailability } from '@/components/NewUI/shared/deploymentFeaturePolicy';
 import { ToggleSwitch } from '@/components/NewUI/shared/ToggleSwitch';
 import { activeSeasonalTheme } from '@/components/NewUI/home/seasonalTheme';
-import { HALLOWEEN_CONTROLS, THANKSGIVING_CONTROLS } from '@/components/NewUI/home/seasonalControlsConfig';
+import { CHRISTMAS_CONTROLS, HALLOWEEN_CONTROLS, THANKSGIVING_CONTROLS } from '@/components/NewUI/home/seasonalControlsConfig';
 import { useTrack } from '@/components/NewUI/shared/UiAnalytics';
 import {
   NewUILoadingStatus,
@@ -236,7 +236,13 @@ const GeneralSection: FC = () => {
   // ── Seasonal effects (rows only shown while that holiday's feature flag is on) ──
   const seasonalTheme = activeSeasonalTheme(featureFlags);
   const seasonalConfig =
-    seasonalTheme === 'halloween' ? HALLOWEEN_CONTROLS : seasonalTheme === 'thanksgiving' ? THANKSGIVING_CONTROLS : null;
+    seasonalTheme === 'halloween'
+      ? HALLOWEEN_CONTROLS
+      : seasonalTheme === 'thanksgiving'
+        ? THANKSGIVING_CONTROLS
+        : seasonalTheme === 'christmas'
+          ? CHRISTMAS_CONTROLS
+          : null;
   const [seasonalThemeEnabled, setSeasonalThemeEnabled] = useState(true);
   const [seasonalSendEnabled, setSeasonalSendEnabled] = useState(true);
   // Read on mount / theme change, and stay in sync with the corner control on the home page.
@@ -923,7 +929,7 @@ const GeneralSection: FC = () => {
           </div>
         )}
 
-        {/* Seasonal effects rows (Halloween / Thanksgiving) */}
+        {/* Seasonal effects rows (Halloween / Thanksgiving / Christmas) */}
         {seasonalConfig && (
           <>
             {[
