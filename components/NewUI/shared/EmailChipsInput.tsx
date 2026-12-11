@@ -45,6 +45,7 @@ import HomeContext from '@/components/Home/home.context';
 import {
     buildEmailPool,
     looksLikeEmail,
+    looksLikeRecipient,
     normalizeEmailPool,
     rankEmailSuggestions,
     splitEmailList,
@@ -79,6 +80,12 @@ export interface EmailChipsInputProps {
     inputRef?: React.RefObject<HTMLInputElement>;
     inputId?: string;
     ariaLabel?: string;
+    /**
+     * Also accept a System ID (the identity of a System API key, e.g. `TDX-iPaas-150125`),
+     * typed or pasted, for pickers where the backend accepts one (sharing). Off by default:
+     * other pickers (group members, API-key access) stay email-only.
+     */
+    allowSystemIds?: boolean;
 }
 
 const fieldStyle: React.CSSProperties = {
@@ -111,7 +118,9 @@ export const EmailChipsInput: React.FC<EmailChipsInputProps> = ({
     inputRef,
     inputId,
     ariaLabel = 'Email addresses',
+    allowSystemIds = false,
 }) => {
+    const acceptable = allowSystemIds ? looksLikeRecipient : looksLikeEmail;
     const {
         state: { amplifyUsers },
     } = useContext(HomeContext);
@@ -192,8 +201,12 @@ export const EmailChipsInput: React.FC<EmailChipsInputProps> = ({
         (raw: string) => {
             const candidate = raw.trim().replace(/,/g, '');
             if (!candidate) return;
-            if (!looksLikeEmail(candidate)) {
-                onError?.('Please enter a valid email address');
+            if (!acceptable(candidate)) {
+                onError?.(
+                    allowSystemIds
+                        ? 'Please enter a valid email address or System ID'
+                        : 'Please enter a valid email address',
+                );
                 return;
             }
             if (alreadyHas(candidate)) {
@@ -203,7 +216,7 @@ export const EmailChipsInput: React.FC<EmailChipsInputProps> = ({
             }
             addMember(candidate);
         },
-        [addMember, alreadyHas, onError, setInput],
+        [acceptable, addMember, allowSystemIds, alreadyHas, onError, setInput],
     );
 
     const removeMember = (email: string) => {
@@ -358,7 +371,7 @@ export const EmailChipsInput: React.FC<EmailChipsInputProps> = ({
                     e.preventDefault();
                     const additions: string[] = [];
                     for (const part of parts) {
-                        if (!looksLikeEmail(part)) continue;
+                        if (!acceptable(part)) continue;
                         if (alreadyHas(part) || additions.includes(part)) continue;
                         additions.push(part);
                     }
@@ -394,7 +407,7 @@ export const EmailChipsInput: React.FC<EmailChipsInputProps> = ({
                         );
                         if (exact) {
                             addMember(exact);
-                        } else if (looksLikeEmail(input)) {
+                        } else if (acceptable(input)) {
                             commitTyped(input);
                         } else if (input.trim() && suggestions.length > 0) {
                             addMember(suggestions[0]);

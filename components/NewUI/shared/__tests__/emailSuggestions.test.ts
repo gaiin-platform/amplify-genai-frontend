@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+    looksLikeEmail,
+    looksLikeRecipient,
+    looksLikeSystemId,
     recipientsForDisplay,
     resolveEmailForUsername,
     resolveUsernameForEmail,
@@ -66,5 +69,47 @@ describe('recipientsForDisplay', () => {
     it('handles a missing list', () => {
         expect(recipientsForDisplay(undefined, users)).toEqual([]);
         expect(recipientsForDisplay([], users)).toEqual([]);
+    });
+});
+
+describe('System IDs (System API keys)', () => {
+    it('recognizes the shapes the backend accepts', () => {
+        for (const id of [
+            'TDX-iPaas-150125',
+            'THK-265484',
+            'Team-Alpha-42',
+            'Engineering_3f2b8a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b',
+        ]) {
+            expect(looksLikeSystemId(id), id).toBe(true);
+            expect(looksLikeRecipient(id), id).toBe(true);
+        }
+    });
+
+    it('is not an email, and is rejected for things that are neither', () => {
+        expect(looksLikeEmail('TDX-iPaas-150125')).toBe(false);
+        for (const text of ['', '   ', 'ann', 'TDX-iPaas', '-150125', 'ann smith-12', 'a@x.com']) {
+            expect(looksLikeSystemId(text), text).toBe(false);
+        }
+        expect(looksLikeRecipient('a@x.com')).toBe(true);
+        expect(looksLikeRecipient('not a person')).toBe(false);
+        expect(looksLikeSystemId(undefined as unknown as string)).toBe(false);
+    });
+
+    it('never treats a bare user id as a System ID, even when its last segment is all digits', () => {
+        const uuidEndingInDigits = 'a1b2c3d4-1234-5678-9abc-123456789012';
+        expect(looksLikeSystemId(uuidEndingInDigits)).toBe(false);
+        expect(resolveEmailForUsername(uuidEndingInDigits, users)).toBe('');
+    });
+
+    it('is shown as typed, never as "1 person", and case is kept', () => {
+        expect(resolveEmailForUsername('TDX-iPaas-150125', users)).toBe('TDX-iPaas-150125');
+        expect(recipientsForDisplay(['TDX-iPaas-150125', UUID_A], users)).toEqual([
+            'TDX-iPaas-150125',
+            'Ann@x.com',
+        ]);
+    });
+
+    it('is sent to the share API unchanged when no username is mapped', () => {
+        expect(resolveUsernameForEmail('TDX-iPaas-150125', users)).toBe('TDX-iPaas-150125');
     });
 });

@@ -65,3 +65,37 @@ describe('messages', () => {
         expect(partialSignedInMessage(['a@x.com'])).toBe('Not shared with a@x.com — they haven’t signed in to Amplify yet.');
     });
 });
+
+describe('System IDs', () => {
+    const ids = ['TDX-iPaas-150125'];
+
+    it('are matched back from invalidUsers case-sensitively-agnostic like addresses', () => {
+        const out = interpretShareResult(
+            { success: false, message: 'No valid users to share with.', invalidUsers: ['TDX-iPaas-150125'] },
+            ids,
+            ids,
+        );
+        expect(out).toEqual({ status: 'none', reached: [], notSignedIn: ids });
+    });
+
+    it('a System ID that is not valid is not described as someone who has not signed in', () => {
+        const none = noneSignedInMessage(ids);
+        expect(none).toBe(
+            'TDX-iPaas-150125 isn’t a valid System ID. Check it against the System ID shown on its API key.',
+        );
+        expect(none).not.toMatch(/signed in/);
+        expect(partialSignedInMessage(ids)).toMatch(/^Not shared with TDX-iPaas-150125 isn’t a valid System ID/);
+    });
+
+    it('people and System IDs in one list each get their own wording', () => {
+        const mixed = ['a@x.com', 'TDX-iPaas-150125', 'THK-265484'];
+        const none = noneSignedInMessage(mixed);
+        expect(none).toContain('a@x.com hasn’t signed in to Amplify yet.');
+        expect(none).toContain('TDX-iPaas-150125 and THK-265484 aren’t valid System IDs.');
+        expect(partialSignedInMessage(mixed)).toContain('Not shared with a@x.com — they haven’t signed in');
+    });
+
+    it('leaves the wording for addresses alone', () => {
+        expect(noneSignedInMessage(['a@x.com'])).toContain('a@x.com hasn’t signed in');
+    });
+});

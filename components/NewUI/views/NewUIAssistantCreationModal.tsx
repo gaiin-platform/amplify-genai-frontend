@@ -2168,7 +2168,8 @@ export const NewUIAssistantCreationModal: React.FC<NewUIAssistantCreationModalPr
                                                     currentUserEmail={session?.user?.email ?? undefined}
                                                     fontSize={12}
                                                     inputId="assistant-access-emails"
-                                                    ariaLabel="Share with specific people — email addresses"
+                                                    ariaLabel="Share with specific people — email addresses or System IDs"
+                                                    allowSystemIds
                                                 />
                                                 <SignInRequiredNote action="access" fontSize={11} />
                                                 {emailList.length === 0 && !(publishEnabled && !linkRestricted) && (

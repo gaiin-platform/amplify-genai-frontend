@@ -39,6 +39,7 @@ import { EmailChipsInput } from '@/components/NewUI/shared/EmailChipsInput';
 import { SignInRequiredNote } from '@/components/NewUI/shared/SignInRequiredNote';
 import {
     looksLikeEmail,
+    looksLikeRecipient,
     recipientsForDisplay,
     resolveUsernameForEmail,
 } from '@/components/NewUI/shared/emailSuggestions';
@@ -246,16 +247,18 @@ export const NewUIShareModal: React.FC<NewUIShareModalProps> = ({
     // ── Submit ─────────────────────────────────────────────────────────────
     const handleShare = async () => {
         // Confirm any pending typed-but-not-yet-chipped input
-        const currentInput = recipientInput.trim().replace(/,/g, '').toLowerCase();
+        // Emails are case-insensitive; a System ID is not, so only addresses are lowercased.
+        const typedInput = recipientInput.trim().replace(/,/g, '');
+        const currentInput = looksLikeEmail(typedInput) ? typedInput.toLowerCase() : typedInput;
         let finalRecipients = recipients;
 
         if (currentInput) {
-            if (!looksLikeEmail(currentInput)) {
-                setInputError('Please enter a valid email address');
+            if (!looksLikeRecipient(currentInput)) {
+                setInputError('Please enter a valid email address or System ID');
                 return;
             }
             const isDuplicate = recipients.some(
-                (r) => r.toLowerCase() === currentInput,
+                (r) => r.toLowerCase() === currentInput.toLowerCase(),
             );
             finalRecipients = isDuplicate ? recipients : [...recipients, currentInput];
             setRecipients(finalRecipients);
@@ -404,7 +407,7 @@ export const NewUIShareModal: React.FC<NewUIShareModalProps> = ({
     // "Share →" is enabled when there's at least one confirmed chip OR the
     // input contains a valid email that would be confirmed on click.
     const canShare =
-        recipients.length > 0 || looksLikeEmail(recipientInput);
+        recipients.length > 0 || looksLikeRecipient(recipientInput);
     const msgLen = message.length;
 
     // ── Styles (inline; no Tailwind class needed for new-UI layout) ────────
@@ -738,7 +741,7 @@ export const NewUIShareModal: React.FC<NewUIShareModalProps> = ({
                                 <EmailChipsInput
                                     selected={recipients}
                                     onChange={setRecipients}
-                                    placeholder="Search or type an email…"
+                                    placeholder="Search, or type an email or System ID…"
                                     placeholderWithSelection="Add another address…"
                                     fontSize={14}
                                     inputValue={recipientInput}
@@ -751,7 +754,8 @@ export const NewUIShareModal: React.FC<NewUIShareModalProps> = ({
                                     excludeEmails={selfIdentifiers}
                                     inputRef={inputRef}
                                     inputId="share-recipient-input"
-                                    ariaLabel="Share with — email addresses"
+                                    ariaLabel="Share with — email addresses or System IDs"
+                                    allowSystemIds
                                     disabled={isSharing}
                                 />
 
