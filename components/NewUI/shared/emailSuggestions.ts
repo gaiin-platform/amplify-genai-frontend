@@ -151,8 +151,8 @@ export function resolveEmailForUsername(
     }
 
     // Some records already hold an address (the share API falls back to the
-    // typed address when no username is known).
-    return looksLikeEmail(value) ? value : '';
+    // typed address when no username is known), or a System ID, which is shown as is.
+    return looksLikeEmail(value) || looksLikeSystemId(value) ? value : '';
 }
 
 /**
@@ -193,3 +193,25 @@ export function splitEmailList(text: string): string[] {
 /** Loose address check — the backend owns the real validation. */
 export const looksLikeEmail = (value: string): boolean =>
     typeof value === 'string' && /^[^@\s]+@[^@\s]+$/.test(value.trim());
+
+// The identity of a System API key. Same shapes the backend accepts when it validates the
+// people a share goes to (`are_valid_amplify_users`): a group key `GroupName_<uuid>`, or a
+// general key such as `TDX-iPaas-150125`. Unlike emails these are case-sensitive.
+const GROUP_SYSTEM_ID_PATTERN =
+    /^[A-Z][a-zA-Z0-9]*_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const GENERAL_SYSTEM_ID_PATTERN = /^[A-Za-z][A-Za-z0-9]*(?:-+[A-Za-z0-9]+)*-[0-9]+$/;
+
+/**
+ * Loose System ID check — the backend owns the real validation. A bare UUID is never one
+ * (it is an internal user id), even when its last segment happens to be all digits.
+ */
+export const looksLikeSystemId = (value: string): boolean => {
+    if (typeof value !== 'string') return false;
+    const trimmed = value.trim();
+    if (!trimmed || isRawUUID(trimmed)) return false;
+    return GROUP_SYSTEM_ID_PATTERN.test(trimmed) || GENERAL_SYSTEM_ID_PATTERN.test(trimmed);
+};
+
+/** Someone a share can go to: an email address, or a System ID (a System API key). */
+export const looksLikeRecipient = (value: string): boolean =>
+    looksLikeEmail(value) || looksLikeSystemId(value);
