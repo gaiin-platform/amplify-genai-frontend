@@ -1,4 +1,4 @@
-import { FC, useContext, useEffect, useState } from "react";
+import { FC, useContext, useEffect, useRef, useState } from "react";
 import {  Amplify_Groups, AmplifyGroupSelect, loading, loadingIcon, titleLabel, UserAction } from "../AdminUI";
 import { AdminConfigTypes} from "@/types/admin";
 import { IconCheck, IconChevronLeft, IconChevronRight, IconCircleX, IconFileTypeCsv, IconFileTypePdf, IconKey, IconPlus, IconTrash, IconX } from "@tabler/icons-react";
@@ -11,7 +11,8 @@ import { AssistantDefinition } from "@/types/assistant";
 import { createAmplifyAssistants, replaceAstAdminGroupKey, updateGroupAssistants } from "@/services/groupsService";
 import { fetchApiDocTemplates, uploadApiDoc } from "@/services/apiKeysService";
 import { IconFileCode } from "@tabler/icons-react";
-import { uploadDataDisclosure } from "@/services/dataDisclosureService";
+import { getLatestDataDisclosure, uploadDataDisclosure } from "@/services/dataDisclosureService";
+import { LiveDataDisclosure, parseLatestDataDisclosure, waitForDataDisclosure } from "@/utils/app/dataDisclosure";
 import { calculateMd5, uploadFileAsAdmin } from "@/utils/app/admin";
 import { deletePptx, uploadPptx } from "@/services/adminService";
 import toast from "react-hot-toast";
@@ -74,6 +75,30 @@ export const FeatureDataTab: FC<Props> = ({admins, ampGroups, amplifyUsers, ampl
     const [isUploadingTemplate, setIsUploadingTemplate] = useState<boolean>(false);
 
     const [dataDisclosureUploaded, setDataDisclosureUploaded] = useState<boolean>(false);
+    // The document currently live for users (null = none on file / not loaded yet)
+    const [liveDisclosure, setLiveDisclosure] = useState<LiveDataDisclosure | null>(null);
+    const [disclosureStatus, setDisclosureStatus] = useState<'loading' | 'ready' | 'processing' | 'delayed'>('loading');
+    const [disclosureUploading, setDisclosureUploading] = useState<boolean>(false);
+    const disclosureUploadInFlight = useRef<boolean>(false);
+    const isMounted = useRef<boolean>(true);
+
+    useEffect(() => {
+        isMounted.current = true;
+        const loadLiveDisclosure = async () => {
+            let live: LiveDataDisclosure | null = null;
+            try {
+                live = parseLatestDataDisclosure(await getLatestDataDisclosure());
+            } catch (error) {
+                console.log("Unable to load the current Data Disclosure.", error);
+            }
+            if (isMounted.current && !disclosureUploadInFlight.current) {
+                setLiveDisclosure(live);
+                setDisclosureStatus('ready');
+            }
+        };
+        loadLiveDisclosure();
+        return () => { isMounted.current = false; };
+    }, []);
     
     const [showUploadApiDocs, setShowUploadApiDocs] = useState<boolean>(true);
     const [apiDocsUploaded, setApiDocsUploaded] = useState<{csv: boolean, pdf: boolean, json: boolean}>(
@@ -124,12 +149,18 @@ export const FeatureDataTab: FC<Props> = ({admins, ampGroups, amplifyUsers, ampl
     }
 
     const handleDataDisclosureUpload = async (file:File) => {
+        if (disclosureUploadInFlight.current) {
+            alert("A Data Disclosure upload is still being processed. Please wait for it to finish before uploading another.");
+            return;
+        }
+        disclosureUploadInFlight.current = true;
+        setDisclosureUploading(true);
+        setDataDisclosureUploaded(false);
         const type =  file.type;
         const latestName = `data_disclosure_${generateTimestamp()}.pdf`;
         const pdfFile = new File([file], latestName, { type: type });
         try {
             const md5 = await calculateMd5(pdfFile);
-            console.log(md5);  
             const result = await uploadDataDisclosure({ fileName: latestName,
                                                         contentType : type,
                                                         md5: md5,
@@ -137,14 +168,35 @@ export const FeatureDataTab: FC<Props> = ({admins, ampGroups, amplifyUsers, ampl
             if (result.success && result.presigned_url) {
                 const uploadResult = await uploadFileAsAdmin(result.presigned_url, pdfFile, md5);
                 if (uploadResult) {
-                    setDataDisclosureUploaded(true);
-                    return;  
-            }  
-        }
+                    // The file is in storage, but it is converted and recorded in the background.
+                    // Only report success once the new document is what users would be shown.
+                    setDisclosureStatus('processing');
+                    const live = await waitForDataDisclosure(getLatestDataDisclosure, latestName,
+                                                             { isCancelled: () => !isMounted.current });
+                    disclosureUploadInFlight.current = false;
+                    if (!isMounted.current) return;
+                    setDisclosureUploading(false);
+                    if (live) {
+                        setLiveDisclosure(live);
+                        setDisclosureStatus('ready');
+                        setDataDisclosureUploaded(true);
+                        toast("The Data Disclosure was uploaded and is now live.");
+                    } else {
+                        setDisclosureStatus('delayed');
+                        alert("The Data Disclosure was uploaded but has not appeared as the live document yet. Processing can take a minute. Reopen this panel shortly to confirm; if it still isn't listed, upload it again.");
+                    }
+                    return;
+                }
+            }
         } catch (error) {
             console.log("Error getting presigned url and uploading.", error);
-        } 
-        alert("Unable to upload the Data Disclosure file at this time. Please try again later."); 
+        }
+        disclosureUploadInFlight.current = false;
+        if (isMounted.current) {
+            setDisclosureUploading(false);
+            setDisclosureStatus('ready');
+        }
+        alert("Unable to upload the Data Disclosure file at this time. Please try again later.");
     }
 
     const handleApiDocUpload = async (file: File) => {
@@ -281,6 +333,7 @@ export const FeatureDataTab: FC<Props> = ({admins, ampGroups, amplifyUsers, ampl
             </div>
 
             <div className="mx-6 flex flex-row gap-20">
+                    <div className="flex flex-col gap-1">
                     <div className="flex flex-row gap-2">
                         <IconFileTypePdf className="ml-1 mt-1" size={18}/>
                         <label className="mt-0.5 text-[1rem]" title="Upload pdf file"> Data Disclosure</label>
@@ -295,8 +348,22 @@ export const FeatureDataTab: FC<Props> = ({admins, ampGroups, amplifyUsers, ampl
                             onRemove={() => {
                                 setDataDisclosureUploaded(false);
                             }}
+                            disabled={disclosureUploading}
+                            disabledTitle="The previous upload is still being processed"
                         /> </div>
                         
+                    </div>
+                    <div id="dataDisclosureStatus" className="ml-1 text-xs text-neutral-600 dark:text-neutral-300" aria-live="polite">
+                        <div>
+                            {disclosureStatus === 'loading' ? "Checking the current Data Disclosure..." :
+                             disclosureStatus === 'processing' ? "Upload received. Processing the document, this can take a minute..." :
+                             liveDisclosure ? `Currently live: ${liveDisclosure.fileName}${liveDisclosure.version !== undefined ? ` (version ${liveDisclosure.version})` : ''}`
+                                            : "No Data Disclosure is on file."}
+                        </div>
+                        {disclosureStatus === 'delayed' && 
+                            <div className="text-amber-600 dark:text-amber-400">The last upload has not appeared as the live document yet.</div>}
+                        <div className="text-neutral-500 dark:text-neutral-400">Uploads take effect right away. There is no separate Save step.</div>
+                    </div>
                     </div>
 
                 <div className="flex flex-col gap-2">
@@ -839,11 +906,13 @@ interface FileUploadProps {
     onAttach: (file:File, fileName: string) => void;
     completeCheck: () => boolean;
     onRemove: () => void;
+    disabled?: boolean; // blocks picking another file (e.g. while the previous upload is still processing)
+    disabledTitle?: string;
 }
 
 
 const FileUpload: FC<FileUploadProps> = ({id, label, allowedFileExtensions, onAttach, 
-                                          completeCheck, onRemove}) => {
+                                          completeCheck, onRemove, disabled = false, disabledTitle}) => {
     const [uploadedDocument, setUploadedDocument] = useState<{name: string, extension: string} | null>(null);
     const [documentState, setDocumentState] = useState<number>(0);
 
@@ -873,19 +942,23 @@ const FileUpload: FC<FileUploadProps> = ({id, label, allowedFileExtensions, onAt
         return uploadedDocument && documentState == 100 && completeCheck();
     }
 
+const isDone = completeCheck();
+
 useEffect(() => {
     if (uploadedDocument && documentState >= 5 && documentState < 100) {
-        if (completeCheck()) {
+        if (isDone) {
             setDocumentState(100);
-        } else {
-            setTimeout( () => {
+        } else if (documentState < 95) {
+            // simulated progress stops at 95% until the upload is actually confirmed complete
+            const timer = setTimeout( () => {
               setDocumentState(documentState +5);
             }, 200
-            );            
+            );
+            return () => clearTimeout(timer);
         }
     }
 
-}, [documentState]);
+}, [documentState, isDone]);
     
 
 
@@ -956,15 +1029,16 @@ const handleFile = async (file:File, name: string) => {
             />
     
             <button
-            className="flex flex-row gap-1 left-2 top-2 rounded-sm p-1 text-neutral-800 opacity-60 hover:bg-neutral-200 hover:text-neutral-900 dark:bg-opacity-50 dark:text-neutral-100 dark:hover:text-neutral-200"
+            className="flex flex-row gap-1 left-2 top-2 rounded-sm p-1 text-neutral-800 opacity-60 hover:bg-neutral-200 hover:text-neutral-900 dark:bg-opacity-50 dark:text-neutral-100 dark:hover:text-neutral-200 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
             id={`uploadFile${label}`}
+            disabled={disabled}
             onClick={() => {
                 const importFile = document.querySelector('#' + id) as HTMLInputElement;
                 if (importFile) {
                 importFile.click();
                 }
             }}
-            title="Upload File"
+            title={disabled && disabledTitle ? disabledTitle : "Upload File"}
             >
             {<IconPlus size={20}/>}
             {label}
