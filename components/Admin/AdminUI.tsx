@@ -12,7 +12,7 @@ import { ActiveTabs } from "../ReusableComponents/ActiveTabs";
 import { OpDef } from "@/types/op";
 import { AMPLIFY_ASSISTANTS_GROUP_NAME } from "@/utils/app/amplifyAssistants";
 import { noRateLimit, normalizeRateLimits, RateLimit, RateLimits } from "@/types/rateLimit";
-import { adminConfigLabel, adminTabHasChanges, CONNECTORS_LABEL } from "@/utils/app/admin";
+import { adminConfigLabel, adminTabHasChanges, CONNECTORS_LABEL, MODEL_ENDPOINTS_LABEL } from "@/utils/app/admin";
 import { DOCUMENTATION_URL_ERROR, getActiveSupportEmail, normalizeDocumentationUrl } from '@/utils/app/deploymentContact';
 import { OpenAIEndpointsTab } from "./AdminComponents/OpenAIEndpoints";
 import { FeatureFlagsTab } from "./AdminComponents/FeatureFlags";
@@ -722,7 +722,7 @@ export const AdminUI: FC<Props> = ({ open, onClose }) => {
     const admin_text = 'rounded-r border border-neutral-500 px-4 py-1 dark:bg-[#40414F] bg-gray-200 dark:text-neutral-100 text-neutral-900 shadow focus:outline-none dark:border-neutral-800 dark:border-opacity-50'
 
     const tabTitle = (tab: AdminTab) => {
-        const label = tab === 'Integrations' ? CONNECTORS_LABEL : tab;
+        const label = tab === 'Integrations' ? CONNECTORS_LABEL : tab === 'OpenAi Endpoints' ? MODEL_ENDPOINTS_LABEL : tab;
         return  `${label}${adminTabHasChanges(Array.from(unsavedConfigs), tab) ? " * " : ""}`;
     }
         

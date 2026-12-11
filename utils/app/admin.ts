@@ -2,9 +2,14 @@ import {AdminTab, AdminConfigTypes, adminDataTabMap} from "@/types/admin"
 import SparkMD5 from 'spark-md5';
 
 export const CONNECTORS_LABEL = 'Connectors';
+// Display label for the 'OpenAi Endpoints' admin tab / openaiEndpoints config. The internal
+// tab key and config key are unchanged (they are persisted/used for routing); only the text shown is generic.
+export const MODEL_ENDPOINTS_LABEL = 'LLM Endpoints';
 
 export function adminConfigLabel(configType: AdminConfigTypes): string {
-    return configType === AdminConfigTypes.INTEGRATIONS ? CONNECTORS_LABEL : configType;
+    if (configType === AdminConfigTypes.INTEGRATIONS) return CONNECTORS_LABEL;
+    if (configType === AdminConfigTypes.OPENAI_ENDPOINTS) return MODEL_ENDPOINTS_LABEL;
+    return configType;
 }
 
 
