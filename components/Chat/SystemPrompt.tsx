@@ -14,6 +14,7 @@ import { DEFAULT_SYSTEM_PROMPT } from '@/utils/app/const';
 import {Conversation, MessageType} from '@/types/chat';
 import { Prompt } from '@/types/prompt';
 
+import { ThemedSelect } from '../ReusableComponents/ThemedSelect';
 import { PromptList } from './PromptList';
 import { VariableModal } from './VariableModal';
 import {Model} from "@/types/model";
@@ -217,29 +218,29 @@ export const SystemPrompt: FC<Props> = ({
 
   return (
     <div className="flex flex-col">
-      <label className="mb-2 text-left text-neutral-700 dark:text-neutral-400">
+      <label id="customInstructionsLabel" className="mb-2 text-left text-neutral-700 dark:text-neutral-400">
         {t('Custom Instructions')}
       </label>
 
-      <select
-          id="customInstructionsSelect"
-          className="w-full rounded-lg border border-neutral-200 bg-transparent px-4 py-3 text-neutral-900 dark:border-neutral-600 dark:text-neutral-100 custom-shadow"
-        onChange={(e) => {
-          setSelectedPromptId(e.target.value);
-          if(e.target.value === "default") {
+      <ThemedSelect
+        id="customInstructionsSelect"
+        ariaLabelledBy="customInstructionsLabel"
+        value={selectedPromptId}
+        options={[
+          { value: 'default', label: 'Default' },
+          ...prompts
+            .filter((p) => p.type === MessageType.ROOT)
+            .map((prompt) => ({ value: prompt.id, label: prompt.name })),
+        ]}
+        onChange={(promptId) => {
+          setSelectedPromptId(promptId);
+          if (promptId === 'default') {
             onChangePrompt(DEFAULT_SYSTEM_PROMPT);
-          }
-          else {
-            onChangePrompt(prompts.find(p => p.id === e.target.value)?.content || "");
+          } else {
+            onChangePrompt(prompts.find((p) => p.id === promptId)?.content || '');
           }
         }}
-        value={selectedPromptId}
-      >
-        <option key="default" value="default">Default</option>
-        {prompts.filter(p => p.type === MessageType.ROOT).map((prompt, index) => (
-          <option key={index} value={prompt.id}>{prompt.name}</option>
-        ))}
-      </select>
+      />
       {/*<textarea*/}
       {/*  ref={textareaRef}*/}
       {/*  className="w-full rounded-lg border border-neutral-200 bg-transparent px-4 py-3 text-neutral-900 dark:border-neutral-600 dark:text-neutral-100"*/}
