@@ -4,21 +4,32 @@
  * Each theme is gated by its own admin feature flag (admin → Feature Flags →
  * Add Feature). Only an explicit `true` turns a theme on.
  *
- * If an admin leaves `halloween` on after October and also turns on
- * `thanksgiving`, November shows Thanksgiving; any other month shows Halloween.
- * This keeps the two from ever rendering at once.
+ * Only one theme ever renders at a time. If an admin leaves an earlier holiday's
+ * flag on and turns on the next one, the theme whose month it currently is wins
+ * (October → Halloween, November → Thanksgiving, December → Christmas). Outside
+ * every enabled theme's month, the earliest holiday in the calendar wins
+ * (Halloween, then Thanksgiving, then Christmas).
  */
 
-export type SeasonalTheme = 'halloween' | 'thanksgiving' | null;
+export type SeasonalTheme = 'halloween' | 'thanksgiving' | 'christmas' | null;
+
+type Holiday = Exclude<SeasonalTheme, null>;
+
+/** Calendar order — also the fallback precedence when no enabled theme is in its month. */
+const HOLIDAYS: readonly Holiday[] = ['halloween', 'thanksgiving', 'christmas'];
+
+/** The month (Date#getMonth, 0-based) each theme is "in season". */
+const SEASON_MONTH: Record<Holiday, number> = {
+  halloween: 9,
+  thanksgiving: 10,
+  christmas: 11,
+};
 
 export function activeSeasonalTheme(
   featureFlags?: { [key: string]: boolean } | null,
   now: Date = new Date(),
 ): SeasonalTheme {
-  const halloween = featureFlags?.halloween === true;
-  const thanksgiving = featureFlags?.thanksgiving === true;
-  if (halloween && thanksgiving) return now.getMonth() === 10 ? 'thanksgiving' : 'halloween';
-  if (thanksgiving) return 'thanksgiving';
-  if (halloween) return 'halloween';
-  return null;
+  const enabled = HOLIDAYS.filter((h) => featureFlags?.[h] === true);
+  if (enabled.length <= 1) return enabled[0] ?? null;
+  return enabled.find((h) => SEASON_MONTH[h] === now.getMonth()) ?? enabled[0];
 }
