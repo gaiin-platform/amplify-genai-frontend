@@ -4,6 +4,7 @@ import {Message, MessageType} from "@/types/chat";
 import {ReservedTags} from "@/types/tags";
 import { savePrompts } from "./prompts";
 import { baseAssistantFolder } from "./basePrompts";
+import { mergeImportedAssistants } from "./importedAssistants";
 
 export const isAssistantById = (promptId: string, prompts: Prompt[]) => {
     const prompt = prompts.find((p: Prompt) => p.id === promptId);
@@ -101,7 +102,8 @@ export const isSystemAssistant = (prompt: Prompt) => {
 
 }
 
-export const syncAssistants = async (assistants: AssistantDefinition[], prompts: Prompt[], folderIds: string[]) => {
+export const syncAssistants = async (assistants: AssistantDefinition[], prompts: Prompt[], folderIds: string[],
+                                     savedImportedAssistants: Prompt[] = []) => {
     // Match assistants by name and only take the one with the highest version number for each name
     const latestAssistants = assistants.reduce((acc: { [key: string]: AssistantDefinition }, assistant: AssistantDefinition) => {
         if (!assistant.version) {
@@ -132,8 +134,10 @@ export const syncAssistants = async (assistants: AssistantDefinition[], prompts:
                             return p; 
                          });                   
     // keep imported Assistants
-    const importedAssistants = prompts.filter(prompt =>  isAssistant(prompt) && prompt.data?.noShare && 
+    // (from this browser's storage, plus the copies saved on the server so other browsers get them too)
+    const localImportedAssistants = prompts.filter(prompt =>  isAssistant(prompt) && prompt.data?.noShare && 
                                                         !assistantNames.has(prompt.name) && !prompt.groupId && !isSystemAssistant(prompt));                           
+    const importedAssistants = mergeImportedAssistants(localImportedAssistants, savedImportedAssistants, assistantNames, folderIds);
     const sortedAssistants = [...assistantPrompts, ...importedAssistants];
     sortedAssistants.sort((a, b) =>  a.name.localeCompare(b.name));
     return sortedAssistants;

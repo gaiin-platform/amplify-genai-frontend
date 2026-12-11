@@ -53,6 +53,7 @@ import { DEFAULT_SYSTEM_PROMPT } from '@/utils/app/const';
 import { useSession } from 'next-auth/react';
 import { getUserIdentifier } from '@/utils/app/data';
 import { getClassifiedSharedItems, invalidateSharedItemsCache, ClassifiedShareItem } from '@/components/NewUI/shared/sharedItemClassifier';
+import { saveImportedAssistants } from '@/services/importedAssistantsService';
 import { loadSharedItem } from '@/services/shareService';
 import { importData } from '@/utils/app/importExport';
 import { saveFolders } from '@/utils/app/folders';
@@ -1336,6 +1337,9 @@ const SharedWithMeTab: React.FC<{ onImported?: () => void }> = ({ onImported }) 
             saveFolders(merged.folders);
             homeDispatch({ field: 'prompts', value: finalPrompts });
             savePrompts(finalPrompts);
+            // Keep the import on the server too, so it is there when signing in from another browser.
+            // Saved with the provenance and read-only flags set above.
+            saveImportedAssistants(finalPrompts.filter((p: Prompt) => bundlePromptIds.has(p.id)));
 
             const importedName = bundle.prompts?.find((p) => isAssistant(p))?.name;
             toast.success(`${importedName ? `"${importedName}"` : 'Assistant'} imported. You can find it in My Assistants.`);
