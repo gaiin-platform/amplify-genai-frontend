@@ -474,8 +474,8 @@ export const COMPOSITE_FUNCTION_CATEGORIES: CompositeFunctionCategory[] = [
       {
         id: 'draftSharedMailbox',
         name: 'Draft from Shared Mailbox',
-        description: 'Compose and save a draft in a shared mailbox.',
-        operations: ['microsoftCreateSharedMailboxDraft'],
+        description: 'Compose, save and edit a draft in a shared mailbox.',
+        operations: ['microsoftCreateSharedMailboxDraft', 'microsoftUpdateSharedMailboxDraft'],
       },
       {
         id: 'browseSharedMailboxFolders',

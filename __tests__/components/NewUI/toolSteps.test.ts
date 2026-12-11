@@ -127,6 +127,14 @@ describe('describeToolStep — labels', () => {
     expect(folder.known).toBe(true);
   });
 
+  it('labels the shared-mailbox draft-edit action', () => {
+    const edit = describeToolStep('microsoftUpdateSharedMailboxDraft', { mailbox_email: 'support@example.com', draft_id: 'AAMk' }, CHI);
+    expect(edit.running).toBe('Editing a draft…');
+    expect(edit.done).toBe('Edited a draft');
+    expect(edit.connectorName).toBe('Outlook');
+    expect(edit.known).toBe(true);
+  });
+
   it('humanises unmapped tools, dropping vendor prefixes', () => {
     expect(describeToolStep('microsoftSomethingNew').running).toBe('Something new…');
     expect(describeToolStep('microsoftSomethingNew').known).toBe(false);

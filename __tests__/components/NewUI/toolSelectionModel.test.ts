@@ -445,3 +445,41 @@ describe('capabilityCounts', () => {
         expect(capabilityCounts(state)).toEqual({ composites: 1, ops: 2, agentTools: 1, total: 3 });
     });
 });
+
+/**
+ * Shared-mailbox draft-edit action (backend microsoftUpdateSharedMailboxDraft). The composite
+ * names it up front, but it only resolves once the backend has registered it, so a backend
+ * without it must behave exactly as before.
+ */
+describe('Shared mailbox draft-edit composite', () => {
+    const CREATE = op('microsoftCreateSharedMailboxDraft');
+    const UPDATE = op('microsoftUpdateSharedMailboxDraft');
+
+    it('offers microsoftUpdateSharedMailboxDraft in Draft from Shared Mailbox', () => {
+        expect(composite('draftSharedMailbox').operations).toEqual([
+            'microsoftCreateSharedMailboxDraft',
+            'microsoftUpdateSharedMailboxDraft',
+        ]);
+    });
+
+    it('resolves the new op when the backend has registered it', () => {
+        const available = [CREATE, UPDATE];
+        expect(resolveOps(composite('draftSharedMailbox'), available).map((o) => o.name)).toEqual([
+            'microsoftCreateSharedMailboxDraft',
+            'microsoftUpdateSharedMailboxDraft',
+        ]);
+        const state = toggleComposite(empty, { fn: composite('draftSharedMailbox'), checked: true, availableOps: available });
+        expect(names(state)).toEqual(['microsoftCreateSharedMailboxDraft', 'microsoftUpdateSharedMailboxDraft']);
+    });
+
+    it('skips it, and stays usable, when the backend has not registered it', () => {
+        const available = [CREATE];
+        expect(resolveOps(composite('draftSharedMailbox'), available).map((o) => o.name)).toEqual([
+            'microsoftCreateSharedMailboxDraft',
+        ]);
+        expect(isCompositeAvailable(composite('draftSharedMailbox'), available)).toBe(true);
+        const state = toggleComposite(empty, { fn: composite('draftSharedMailbox'), checked: true, availableOps: available });
+        expect(names(state)).toEqual(['microsoftCreateSharedMailboxDraft']);
+        expect(inferSelectedComposites(state.tools, available)).toContain('draftSharedMailbox');
+    });
+});

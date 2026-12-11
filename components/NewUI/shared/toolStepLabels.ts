@@ -261,6 +261,7 @@ export const TOOL_STEP_CONFIG: Record<string, ToolStepConfig> = {
     ['microsoftGetSharedMailboxAttachments', 'Checking email attachments', 'Checked email attachments', ['attachment', 'attachments']],
     ['microsoftDownloadSharedMailboxAttachment', 'Downloading an attachment', 'Downloaded an attachment'],
     ['microsoftCreateSharedMailboxDraft', 'Drafting an email', 'Drafted an email'],
+    ['microsoftUpdateSharedMailboxDraft', 'Editing a draft', 'Edited a draft'],
     ['microsoftAddSharedMailboxDraftAttachment', 'Attaching a file to the draft', 'Attached a file to the draft'],
     ['microsoftDeleteSharedMailboxDraft', 'Deleting a draft', 'Deleted a draft'],
     ['microsoftMoveSharedMailboxMessage', 'Moving an email', 'Moved an email'],
