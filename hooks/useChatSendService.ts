@@ -48,6 +48,8 @@ import { getFullTimestamp } from '@/utils/app/date';
 import { getContinuationCarryOver } from '@/utils/app/mcpContinuation';
 import { buildExistingArtifactsPrompt } from '@/components/NewUI/shared/autoArtifactStream';
 import { addAttachedArtifactDetails, buildAttachedArtifactContext } from '@/components/NewUI/shared/savedChatContext';
+import { isDocsEditorEnabled } from '@/components/NewUI/docs/docsFlag';
+import { openDocContextPrompt } from '@/components/NewUI/docs/openDocRegistry';
 import { getEnabledMCPToolsForLLM, handleMCPToolCall } from '@/services/mcpToolExecutor';
 
 export type ChatRequest = {
@@ -744,6 +746,19 @@ export function useSendService() {
                         if (artifactIdGuide) {
                             chatBody.messages = [
                                 { id: `artifact-ids-${Date.now()}`, role: 'system', content: artifactIdGuide, type: undefined, data: {} } as Message,
+                                ...chatBody.messages,
+                            ];
+                        }
+                    }
+                    // Docs editor: the doc open next to the chat goes with the request as a
+                    // system message, so the AI reads its current text (not the original
+                    // attachment) and can propose edits as a ```docEdits block.
+                    // Request-only, like the artifact guide above: never saved in the conversation.
+                    if (isDocsEditorEnabled(stableFeatureFlags)) {
+                        const openDocContext = await openDocContextPrompt(selectedConversation?.id);
+                        if (openDocContext) {
+                            chatBody.messages = [
+                                { id: `open-doc-${Date.now()}`, role: 'system', content: openDocContext, type: undefined, data: {} } as Message,
                                 ...chatBody.messages,
                             ];
                         }

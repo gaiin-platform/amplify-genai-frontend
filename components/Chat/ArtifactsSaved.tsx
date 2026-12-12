@@ -101,7 +101,8 @@ const handleUpdateConversation = (updatedConversation: Conversation, artifact: A
 const handleAddArtifactToConversation = async (key: string, index:number) => {
     if (messageIsStreaming) return;
 
-    const artifact = artifactList[index];
+    // `index` is the row's place in the filtered list, so look the entry up by key
+    const artifact = artifactList.find((entry: any) => entry?.key === key) ?? artifactList[index];
 
     // If using new pending artifacts pattern
     if (onAddPendingArtifact) {
@@ -167,7 +168,7 @@ const handleDeleteArtifact = async (key: string, index:number) => {
       const result = await deleteArtifact(key);
       if (result) {
         toast("Artifact successfully deleted");
-        const updatedList = artifactList.filter((_:any, i:number) => i !== index);;
+        const updatedList = artifactList.filter((entry: any) => entry?.key !== key);
         homeDispatch({field: "artifacts", value: updatedList});
         setLoadingItem(-1);
         setSetArtifactList(updatedList);
@@ -179,10 +180,12 @@ const handleDeleteArtifact = async (key: string, index:number) => {
     setLoadingItem(-1);
 }
 
-// Filter out artifacts that are already in pending list
+// Filter out artifacts that are already in pending list. Live shares (another user's
+// artifact, read through them) are New UI Library only: loading or deleting them here
+// would address the key as if it were the current user's own.
 const pendingKeys = pendingArtifacts.map(pa => pa.key);
 const availableArtifacts = artifacts && artifacts.length > 0
-    ? artifacts.filter(artifact => !pendingKeys.includes(artifact.key))
+    ? artifacts.filter(artifact => !pendingKeys.includes(artifact.key) && !(artifact as any).live)
     : [];
 
 return (
