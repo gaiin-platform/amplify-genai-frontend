@@ -33,7 +33,7 @@ import {
 } from '@tabler/icons-react';
 import HomeContext from '@/components/Home/home.context';
 import { useSession } from 'next-auth/react';
-import { getUserIdentifier } from '@/utils/app/data';
+import { resolveCurrentUsername } from '@/utils/app/currentUser';
 import { Group, GroupAccessType, Members } from '@/types/groups';
 import {
     updateGroupMembers,
@@ -116,7 +116,7 @@ export const NewGroupManagementModal: React.FC<Props> = ({ group, onClose }) => 
     } = useContext(HomeContext);
 
     const { data: session } = useSession();
-    const currentUser = getUserIdentifier(session?.user) ?? '';
+    const currentUser = resolveCurrentUsername(session?.user, amplifyUsers) ?? '';
 
     // ── Server data ──────────────────────────────────────────────────────────
     const [amplifyGroups, setAmplifyGroups] = useState<string[]>([]);

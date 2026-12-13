@@ -7,7 +7,7 @@ import { LayeredAssistant } from '@/types/layeredAssistant';
 import { handleStartConversationWithPrompt } from '@/utils/app/prompts';
 import { isAssistant } from '@/utils/app/assistants';
 import { useSession } from 'next-auth/react';
-import { getUserIdentifier } from '@/utils/app/data';
+import { resolveCurrentUsername } from '@/utils/app/currentUser';
 import Search from '@/components/Search/Search';
 
 export interface GroupAssistantsGalleryProps {}
@@ -25,13 +25,13 @@ const softColors = [
 
 export const GroupAssistantsGallery: FC<GroupAssistantsGalleryProps> = () => {
     const {
-        state: { groups, prompts, lightMode, statsService, featureFlags, availableModels },
+        state: { groups, prompts, lightMode, statsService, featureFlags, availableModels, amplifyUsers },
         dispatch: homeDispatch,
         handleNewConversation,
     } = useContext(HomeContext);
 
     const { data: session } = useSession();
-    const user = getUserIdentifier(session?.user);
+    const user = resolveCurrentUsername(session?.user, amplifyUsers);
 
     const promptsRef = useRef(prompts);
     const [searchTerm, setSearchTerm] = useState('');

@@ -35,7 +35,7 @@ import { folder } from 'jszip';
 import { useSession } from 'next-auth/react';
 import { getSettings } from '@/utils/app/settings';
 import { getDateName } from '@/utils/app/date';
-import { getUserIdentifier } from '@/utils/app/data';
+import { resolveCurrentUsername } from '@/utils/app/currentUser';
 
 interface Props {
   currentFolder: FolderInterface;
@@ -51,11 +51,11 @@ const Folder = ({
   folderComponent
   
 }: Props) => {
-  const { handleDeleteFolder, handleUpdateFolder, state: {selectedConversation, folders, allFoldersOpenPrompts, allFoldersOpenConvs, checkingItemType, checkedItems, groups, featureFlags, lightMode},
+  const { handleDeleteFolder, handleUpdateFolder, state: {selectedConversation, folders, allFoldersOpenPrompts, allFoldersOpenConvs, checkingItemType, checkedItems, groups, featureFlags, lightMode, amplifyUsers},
           dispatch: homeDispatch,} = useContext(HomeContext);
 
   const { data: session } = useSession();
-  const user = getUserIdentifier(session?.user);
+  const user = resolveCurrentUsername(session?.user, amplifyUsers);
 
   const [isDeleting, setIsDeleting] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);

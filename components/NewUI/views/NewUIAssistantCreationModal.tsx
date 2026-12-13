@@ -112,7 +112,7 @@ import { getAgentTools } from '@/services/agentService';
 import { getOpsForUser } from '@/services/opsService';
 import { filterSupportedIntegrationOps } from '@/utils/app/ops';
 import { createAssistantPrompt, handleUpdateAssistantPrompt } from '@/utils/app/assistants';
-import { getUserIdentifier } from '@/utils/app/data';
+import { resolveCurrentUsername } from '@/utils/app/currentUser';
 import { shareAssistantWithEmails, AssistantShareResult } from '@/components/NewUI/shared/shareAssistantWithEmails';
 import { joinEmails } from '@/components/NewUI/shared/shareOutcome';
 import toast from 'react-hot-toast';
@@ -495,7 +495,7 @@ export const NewUIAssistantCreationModal: React.FC<NewUIAssistantCreationModalPr
     const stableFeatureFlags = useStableFeatureFlags();
 
     const { data: session } = useSession();
-    const userIdentifier = getUserIdentifier(session?.user);
+    const userIdentifier = resolveCurrentUsername(session?.user, amplifyUsers as Record<string, string>);
 
     // ── Section A: access type ─────────────────────────────────────────────
     // In edit mode, derive initial access type from the existing assistant.

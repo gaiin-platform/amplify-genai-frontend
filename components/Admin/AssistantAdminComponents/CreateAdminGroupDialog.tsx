@@ -9,7 +9,7 @@ import { GroupTypesAst } from "../AssistantAdminUI";
 import { IconCheck, IconPlus, IconTrashX, IconX } from "@tabler/icons-react";
 import { includeGroupInfoBox } from "@/components/Emails/EmailsList";
 import { AddEmailWithAutoComplete } from "@/components/Emails/AddEmailsAutoComplete";
-import { getUserIdentifier } from "@/utils/app/data";
+import { resolveCurrentUsername } from "@/utils/app/currentUser";
 
 interface CreateProps {
     createGroup: (groupData: any) => void;
@@ -26,7 +26,7 @@ export const CreateAdminDialog: FC<CreateProps> = ({ createGroup, onClose, allEm
     const { state: { groups }, dispatch: homeDispatch } = useContext(HomeContext);
     const { data: session } = useSession();
     // Convert current user's email to username
-    const user = getUserIdentifier(session?.user);
+    const user = resolveCurrentUsername(session?.user, amplifyUsers);
 
 
     const [groupName, setGroupName] = useState<string>('');

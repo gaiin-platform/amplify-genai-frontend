@@ -42,7 +42,7 @@ import ActionButton from '../ReusableComponents/ActionButton';
 import { contructGroupData } from '@/utils/app/groups';
 import { getHiddenGroupFolders, saveFolders } from '@/utils/app/folders';
 import { filterAstsByFeatureFlags } from '@/utils/app/assistants';
-import { getUserIdentifier } from '@/utils/app/data';
+import { resolveCurrentUsername } from '@/utils/app/currentUser';
 
 
 const subTabs = ['dashboard', 'conversations', 'edit_assistant', 'group', 'edit_layered_assistant', 'la_dashboard', 'la_conversations'] as const;
@@ -59,7 +59,7 @@ interface Props {
 export const AssistantAdminUI: FC<Props> = ({ open, openToGroup, openToAssistant, openToLayeredAssistant, tabToOpen }) => {
     const { state: { featureFlags, statsService, groups, prompts, folders, syncingPrompts, amplifyUsers }, dispatch: homeDispatch } = useContext(HomeContext);
     const { data: session } = useSession();
-    const user = getUserIdentifier(session?.user) ?? "";
+    const user = resolveCurrentUsername(session?.user, amplifyUsers) ?? "";
 
     const foldersRef = useRef(folders);
 

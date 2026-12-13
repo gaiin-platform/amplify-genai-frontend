@@ -52,6 +52,7 @@ import { writeAmplifyHelperPrefill } from '@/components/NewUI/shared/amplifyHelp
 import { DEFAULT_SYSTEM_PROMPT } from '@/utils/app/const';
 import { useSession } from 'next-auth/react';
 import { getUserIdentifier } from '@/utils/app/data';
+import { resolveCurrentUsername } from '@/utils/app/currentUser';
 import { getClassifiedSharedItems, invalidateSharedItemsCache, ClassifiedShareItem } from '@/components/NewUI/shared/sharedItemClassifier';
 import { saveImportedAssistants } from '@/services/importedAssistantsService';
 import { loadSharedItem } from '@/services/shareService';
@@ -1531,7 +1532,7 @@ const SharedWithMeTab: React.FC<{ onImported?: () => void }> = ({ onImported }) 
 
 const GroupAssistantsTab: React.FC = () => {
     const {
-        state: { groups, prompts, statsService, featureFlags, availableModels, selectedAssistant },
+        state: { groups, prompts, statsService, featureFlags, availableModels, selectedAssistant, amplifyUsers },
         dispatch: homeDispatch,
         handleNewConversation,
     } = useContext(HomeContext);
@@ -1557,7 +1558,7 @@ const GroupAssistantsTab: React.FC = () => {
     const [managingGroup, setManagingGroup] = useState<Group | null>(null);
 
     const { data: session } = useSession();
-    const userIdentifier = getUserIdentifier(session?.user);
+    const userIdentifier = resolveCurrentUsername(session?.user, amplifyUsers);
 
     const [search, setSearch] = useState('');
 
