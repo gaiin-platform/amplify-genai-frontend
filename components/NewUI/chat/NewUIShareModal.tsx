@@ -779,7 +779,7 @@ export const NewUIShareModal: React.FC<NewUIShareModalProps> = ({
                                         }}
                                     >
                                         Pick a suggestion, or press Enter, comma, or Tab to
-                                        add an address
+                                        add an address. Type @ to pick one of your System IDs.
                                     </p>
                                 )}
                                 <SignInRequiredNote action="share" />

@@ -125,6 +125,7 @@ export const LayeredPublishPanel: React.FC<LayeredPublishPanelProps> = ({ value,
 
     // ── Access (personal only) ────────────────────────────────────────────
     const [ampGroups, setAmpGroups] = useState<string[] | null>(null);
+    const [peopleError, setPeopleError] = useState('');
     const restricted = !value.accessData.isPublic;
     useEffect(() => {
         if (isGroup || !restricted || ampGroups) return;
@@ -234,8 +235,21 @@ export const LayeredPublishPanel: React.FC<LayeredPublishPanelProps> = ({ value,
                                     currentUserEmail={session?.user?.email ?? undefined}
                                     fontSize={12}
                                     inputId="layered-access-emails"
-                                    ariaLabel="People who can open the link — email addresses"
+                                    ariaLabel="People who can open the link — email addresses or System IDs"
+                                    allowSystemIds
+                                    commitOnBlur
+                                    placeholder="Search, or type an email or System ID (@ lists yours)…"
+                                    onInputChange={() => peopleError && setPeopleError('')}
+                                    onError={setPeopleError}
+                                    invalid={!!peopleError}
                                 />
+                                {peopleError ? (
+                                    <p style={{ margin: '5px 0 0', fontSize: 11, color: '#e05252' }}>{peopleError}</p>
+                                ) : (
+                                    <p style={{ margin: '5px 0 0', fontSize: 11, color: 'var(--text-muted)' }}>
+                                        Type @ to pick one of your System IDs.
+                                    </p>
+                                )}
                                 <SignInRequiredNote action="access" fontSize={11} />
                             </div>
                         </div>
