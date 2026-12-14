@@ -45,6 +45,7 @@ import { promptForData } from '@/utils/app/llm';
 import { isAssistant } from '@/utils/app/assistants';
 import { ConfirmDialog } from '@/components/NewUI/shared/ConfirmDialog';
 import { TextControl } from '@/components/NewUI/shared/FormControls';
+import { ToggleSwitch } from '@/components/NewUI/shared/ToggleSwitch';
 import { InfoTooltip } from '@/components/NewUI/shared/InfoTooltip';
 import { CapabilityCard } from '../CapabilityCard';
 import {
@@ -613,6 +614,16 @@ export const NewLayeredAssistantBuilder: React.FC<NewLayeredAssistantBuilderProp
                                 >
                                     <LayeredPublishPanel value={publish} onChange={patchPublish} astIcon={astIcon} onIconChange={setAstIcon} onQueueIconDelete={queueIconDelete} assistantId={la.assistantId} groupId={groupId} />
                                 </CapabilityCard>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '6px 4px 0' }}>
+                                    <span id="la-available-on-request" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                                        Allow other users to request chat permissions for this assistant
+                                    </span>
+                                    <ToggleSwitch
+                                        checked={settings.availableOnRequest}
+                                        onChange={(availableOnRequest) => setSettings((s) => ({ ...s, availableOnRequest }))}
+                                        aria-labelledby="la-available-on-request"
+                                    />
+                                </div>
                             </div>
                         </>
                     )}

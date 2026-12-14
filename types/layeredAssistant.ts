@@ -60,6 +60,8 @@ export interface LayeredAssistant {
     trackConversations?:  boolean;
     supportConvAnalysis?: boolean;
     analysisCategories?:  string[];
+    // Personal LAs only — lives in `data.availableOnRequest`; may also be hoisted to the top level by the list endpoint
+    availableOnRequest?:  boolean;
     // Icon shown on the standalone assistant page (stored as an AttachedDocument with an S3 key)
     data?: { astIcon?: any; [key: string]: any };
 }
