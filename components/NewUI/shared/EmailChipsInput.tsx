@@ -42,13 +42,18 @@ import React, {
 import ReactDOM from 'react-dom';
 import { IconX } from '@tabler/icons-react';
 import HomeContext from '@/components/Home/home.context';
+import { fetchAllSystemIds } from '@/services/apiKeysService';
+import { toSystemUserIds } from '../views/assistant/groupAccessLists';
 import {
     buildEmailPool,
+    isSystemIdQuery,
     looksLikeEmail,
     looksLikeRecipient,
     normalizeEmailPool,
     rankEmailSuggestions,
+    rankSystemIdSuggestions,
     splitEmailList,
+    systemIdQuery,
 } from './emailSuggestions';
 
 export interface EmailChipsInputProps {
@@ -86,6 +91,13 @@ export interface EmailChipsInputProps {
      * other pickers (group members, API-key access) stay email-only.
      */
     allowSystemIds?: boolean;
+    /**
+     * With `allowSystemIds`: the System IDs offered when the box starts with "@". Omit to load
+     * the signed-in user's own System IDs the first time "@" is typed.
+     */
+    systemIds?: string[];
+    /** Turn typed-but-unconfirmed text into a chip when the field loses focus (or report why not). */
+    commitOnBlur?: boolean;
 }
 
 const fieldStyle: React.CSSProperties = {
@@ -119,6 +131,8 @@ export const EmailChipsInput: React.FC<EmailChipsInputProps> = ({
     inputId,
     ariaLabel = 'Email addresses',
     allowSystemIds = false,
+    systemIds,
+    commitOnBlur = false,
 }) => {
     const acceptable = allowSystemIds ? looksLikeRecipient : looksLikeEmail;
     const {
@@ -166,9 +180,27 @@ export const EmailChipsInput: React.FC<EmailChipsInputProps> = ({
         [allEmails?.join('|'), amplifyUsers, exclude],
     );
 
+    // "@" at the start of the box lists System IDs instead of addresses (where they are accepted).
+    const systemMode = allowSystemIds && isSystemIdQuery(input);
+    const [fetchedSystemIds, setFetchedSystemIds] = useState<string[] | null>(null);
+    useEffect(() => {
+        if (!systemMode || systemIds !== undefined || fetchedSystemIds !== null) return;
+        let cancelled = false;
+        fetchAllSystemIds()
+            .then((raw) => !cancelled && setFetchedSystemIds(toSystemUserIds(raw)))
+            .catch(() => !cancelled && setFetchedSystemIds([]));
+        return () => {
+            cancelled = true;
+        };
+    }, [systemMode, systemIds, fetchedSystemIds]);
+
     const suggestions = useMemo(
-        () => rankEmailSuggestions(available, input),
-        [available, input],
+        () =>
+            systemMode
+                ? rankSystemIdSuggestions(systemIds ?? fetchedSystemIds ?? [], systemIdQuery(input), selected)
+                : rankEmailSuggestions(available, input),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [systemMode, systemIds, fetchedSystemIds, available, input, selected.join('|')],
     );
 
     const isOpen = showSuggestions && suggestions.length > 0;
@@ -199,7 +231,9 @@ export const EmailChipsInput: React.FC<EmailChipsInputProps> = ({
     /** Confirm typed text — reports why it was rejected, unlike addMember. */
     const commitTyped = useCallback(
         (raw: string) => {
-            const candidate = raw.trim().replace(/,/g, '');
+            let candidate = raw.trim().replace(/,/g, '');
+            // "@" only asks for the System ID list; the id itself never includes it.
+            if (allowSystemIds) candidate = candidate.replace(/^@\s*/, '');
             if (!candidate) return;
             if (!acceptable(candidate)) {
                 onError?.(
@@ -364,6 +398,9 @@ export const EmailChipsInput: React.FC<EmailChipsInputProps> = ({
                 onFocus={() => {
                     updateDropdownPos();
                     setShowSuggestions(true);
+                }}
+                onBlur={() => {
+                    if (commitOnBlur && !disabled && input.trim()) commitTyped(input);
                 }}
                 onPaste={(e) => {
                     const parts = splitEmailList(e.clipboardData.getData('text'));

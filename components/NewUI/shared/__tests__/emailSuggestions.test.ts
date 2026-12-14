@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+    isSystemIdQuery,
     looksLikeEmail,
     looksLikeRecipient,
     looksLikeSystemId,
+    rankSystemIdSuggestions,
     recipientsForDisplay,
     resolveEmailForUsername,
     resolveUsernameForEmail,
+    systemIdQuery,
 } from '../emailSuggestions';
 
 const UUID_A = '4488a448-60f1-7015-9d03-0b67b9fdf5ce';
@@ -111,5 +114,31 @@ describe('System IDs (System API keys)', () => {
 
     it('is sent to the share API unchanged when no username is mapped', () => {
         expect(resolveUsernameForEmail('TDX-iPaas-150125', users)).toBe('TDX-iPaas-150125');
+    });
+});
+
+describe('System ID "@" suggestions', () => {
+    const ids = ['Teams-Assistant-422731', 'TDX-iPaas-150125', 'Reports_9f1c2d3e-0000-4000-8000-000000000001'];
+
+    it('treats a leading @ as the System ID trigger', () => {
+        expect(isSystemIdQuery('@')).toBe(true);
+        expect(isSystemIdQuery('  @tea')).toBe(true);
+        expect(isSystemIdQuery('me@x.edu')).toBe(false);
+        expect(systemIdQuery('@ Tea')).toBe('Tea');
+    });
+
+    it('lists every id for a bare @, minus the ones already chosen', () => {
+        expect(rankSystemIdSuggestions(ids, '', ['TDX-iPaas-150125'])).toEqual([ids[0], ids[2]]);
+    });
+
+    it('puts prefix matches before contains matches, case-insensitively, without altering case', () => {
+        expect(rankSystemIdSuggestions(ids, 'tea')).toEqual(['Teams-Assistant-422731']);
+        expect(rankSystemIdSuggestions(ids, 'ipaas')).toEqual(['TDX-iPaas-150125']);
+        expect(rankSystemIdSuggestions(['A-x-1', 'b-A-2'], 'a')).toEqual(['A-x-1', 'b-A-2']);
+    });
+
+    it('never throws on junk and de-duplicates', () => {
+        expect(rankSystemIdSuggestions(['A-1', 'A-1', '' as any], '')).toEqual(['A-1']);
+        expect(rankSystemIdSuggestions([], 'x')).toEqual([]);
     });
 });
