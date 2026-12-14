@@ -96,7 +96,7 @@ const ChristmasTree = ({ size = 60 }: { size?: number }) => (
     height={size}
     viewBox="0 0 64 64"
     role="img"
-    aria-label="Amplify Christmas tree"
+    aria-label="Amplify holiday tree"
   >
     <defs>
       <linearGradient id="xm-tree-body" x1="0" y1="0" x2="0" y2="1">
@@ -161,7 +161,7 @@ export const ChristmasGreeting = () => (
       </h1>
     </div>
     <p className="xm-subtitle mt-3 text-[12px] tracking-[0.2em] uppercase">
-      🎄 Merry Christmas from Amplify 🎄
+      🎄 Happy Holidays from Amplify 🎄
     </p>
   </div>
 );

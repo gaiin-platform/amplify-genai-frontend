@@ -2,7 +2,7 @@
  * userChristmasEffects — per-user opt-outs for the seasonal Christmas theme.
  *
  *   theme — the whole thing: tree, snowfall, string lights and snow drift
- *   snow  — just Santa's-sleigh send transition (only meaningful while theme is on)
+ *   snow  — just the snowball send transition (only meaningful while theme is on)
  *
  * Both default ON. Stored in localStorage as 'off' when disabled — a cosmetic,
  * seasonal preference, so it is intentionally not synced to the server.

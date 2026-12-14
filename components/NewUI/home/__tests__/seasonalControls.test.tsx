@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { SeasonalControls } from '@/components/NewUI/home/SeasonalControls';
 import { CHRISTMAS_CONTROLS, HALLOWEEN_CONTROLS, THANKSGIVING_CONTROLS } from '@/components/NewUI/home/seasonalControlsConfig';
 import { isAnimationReady } from '@/components/NewUI/home/thanksgivingLottie';
-import { releaseSantaSleigh } from '@/components/NewUI/home/santaSleigh';
+import { releaseSnowball, splatSvg } from '@/components/NewUI/home/snowball';
 import { ChristmasBackdrop, ChristmasGreeting } from '@/components/NewUI/home/ChristmasHero';
 
 const store = new Map<string, string>();
@@ -59,9 +59,9 @@ describe('seasonal controls config', () => {
     });
   });
 
-  it('renders the Christmas pill with its title and icon', () => {
+  it('renders the holiday pill with its title and icon', () => {
     const html = renderToStaticMarkup(<SeasonalControls config={CHRISTMAS_CONTROLS} />);
-    expect(html).toContain('Christmas effects');
+    expect(html).toContain('Holiday effects');
     expect(html).toContain('🎄');
     expect(html).not.toContain('Thanksgiving');
     expect(html).not.toContain('Halloween');
@@ -80,19 +80,45 @@ describe('Christmas theme', () => {
   it('renders an accessible greeting', () => {
     const html = renderToStaticMarkup(<ChristmasGreeting />);
     expect(html).toContain('wish list');
-    expect(html).toContain('Merry Christmas');
-    expect(html).toContain('aria-label="Amplify Christmas tree"');
+    expect(html).toContain('Happy Holidays');
+    expect(html).not.toContain('Merry Christmas');
+    expect(html).toContain('aria-label="Amplify holiday tree"');
   });
 
-  it('Santa sleigh send transition is a safe no-op without a DOM', () => {
-    expect(() => releaseSantaSleigh()).not.toThrow();
-    expect(() => releaseSantaSleigh({ x: 10, y: 10 })).not.toThrow();
+  it('snowball send transition is a safe no-op without a DOM', () => {
+    expect(() => releaseSnowball()).not.toThrow();
+    expect(() => releaseSnowball({ x: 10, y: 10 })).not.toThrow();
   });
 
-  it('describes the send effect as Santa’s sleigh, not a snow flurry', () => {
-    expect(CHRISTMAS_CONTROLS.sendLabel).toMatch(/Santa/);
-    expect(CHRISTMAS_CONTROLS.settings.sendLabel).toMatch(/Santa/);
-    expect(JSON.stringify(CHRISTMAS_CONTROLS)).not.toMatch(/flurry/i);
+  it('describes the send effect as a snowball', () => {
+    expect(CHRISTMAS_CONTROLS.sendLabel).toMatch(/snowball/i);
+    expect(CHRISTMAS_CONTROLS.settings.sendLabel).toMatch(/snowball/i);
+  });
+
+  it('draws a different, well-formed splat each time', () => {
+    const a = splatSvg();
+    const b = splatSvg();
+    expect(a).toMatch(/^<svg viewBox="0 0 200 200"/);
+    expect(a).toContain('<path d="M');
+    expect(a).not.toMatch(/NaN|undefined/);
+    expect(a).not.toBe(b);
+  });
+
+  it('uses neutral "holiday" wording everywhere users can see or hear it', () => {
+    const c = CHRISTMAS_CONTROLS;
+    const labels = [c.title, c.themeLabel, c.themeHint, c.sendLabel, c.sendHint, ...Object.values(c.settings)].join(' | ');
+    const markup =
+      renderToStaticMarkup(<SeasonalControls config={c} />) +
+      renderToStaticMarkup(<ChristmasBackdrop />) +
+      renderToStaticMarkup(<ChristmasGreeting />);
+    expect(c.title).toBe('Holiday effects');
+    expect(labels + markup).not.toMatch(/christmas/i);
+  });
+
+  it('keeps the Christmas theme free of any figures: no Santa, sleigh or reindeer anywhere', () => {
+    const copy = JSON.stringify(CHRISTMAS_CONTROLS);
+    const markup = renderToStaticMarkup(<ChristmasBackdrop />) + renderToStaticMarkup(<ChristmasGreeting />);
+    expect(copy + markup).not.toMatch(/santa|sleigh|reindeer/i);
   });
 });
 

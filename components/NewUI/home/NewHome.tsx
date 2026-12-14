@@ -77,7 +77,7 @@ import {
   ChristmasGreeting,
   CHRISTMAS_PLACEHOLDER,
 } from '@/components/NewUI/home/ChristmasHero';
-import { releaseSantaSleigh } from '@/components/NewUI/home/santaSleigh';
+import { releaseSnowball } from '@/components/NewUI/home/snowball';
 import {
   getChristmasPartEnabled,
   USER_CHRISTMAS_EFFECTS_CHANGED_EVENT,
@@ -181,11 +181,11 @@ export const NewHome: React.FC = () => {
   // Christmas — same pattern, gated by the `christmas` feature flag.
   const christmasFlag = activeSeasonalTheme(stableFlags) === 'christmas';
   const [isChristmas, setIsChristmas] = useState(false);
-  const [santaSleighOn, setSantaSleighOn] = useState(false);
+  const [snowballOn, setSnowballOn] = useState(false);
   useEffect(() => {
     const sync = () => {
       setIsChristmas(christmasFlag && getChristmasPartEnabled('theme'));
-      setSantaSleighOn(getChristmasPartEnabled('snow'));
+      setSnowballOn(getChristmasPartEnabled('snow'));
     };
     sync();
     window.addEventListener(USER_CHRISTMAS_EFFECTS_CHANGED_EVENT, sync);
@@ -730,8 +730,8 @@ export const NewHome: React.FC = () => {
     if (isHalloween && batSwarmOn) releaseBatSwarm();
     // Thanksgiving: a gust of leaves (and a hurrying turkey) sweeps over the same transition.
     if (isThanksgiving && leafGustOn) releaseLeafGust();
-    // Christmas: Santa's sleigh flies over the same transition, snowing the screen in behind it.
-    if (isChristmas && santaSleighOn) releaseSantaSleigh();
+    // Christmas: a snowball is thrown at the screen and slides down it over the same transition.
+    if (isChristmas && snowballOn) releaseSnowball();
     const pastedAttachments = readyAttachments.filter((a) => a.kind === 'paste');
     const pastedMessage = buildPastedTextMessage(trimmed, pastedAttachments);
     // Docs whose S3 upload finished (doc.key set by handleFile's onSetKey).
