@@ -1,7 +1,7 @@
 import { FC, useContext, useEffect, useRef, useState } from "react";
 import {  Amplify_Groups, AmplifyGroupSelect, loading, loadingIcon, titleLabel, UserAction } from "../AdminUI";
 import { AdminConfigTypes} from "@/types/admin";
-import { IconCheck, IconChevronLeft, IconChevronRight, IconCircleX, IconFileTypeCsv, IconFileTypePdf, IconKey, IconPlus, IconTrash, IconX } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck, IconChevronLeft, IconChevronRight, IconCircleX, IconFileTypeCsv, IconFileTypePdf, IconKey, IconPlus, IconTrash, IconX } from "@tabler/icons-react";
 import { InfoBox } from "@/components/ReusableComponents/InfoBox";
 import ExpansionComponent from "@/components/Chat/ExpansionComponent";
 import { LoadingIcon } from "@/components/Loader/LoadingIcon";
@@ -135,7 +135,7 @@ export const FeatureDataTab: FC<Props> = ({admins, ampGroups, amplifyUsers, ampl
                         setIsAddingTemplate(null);
                         setUploadedTemplate(null);
                         setIsUploadingTemplate(false);
-                        toast("PowerPoint template was successfully added."); 
+                        toast("PowerPoint template was successfully added. It is checked after upload; reopen this panel to see any problems found.");
                         return;
                     }
                 } 
@@ -809,6 +809,20 @@ export const FeatureDataTab: FC<Props> = ({admins, ampGroups, amplifyUsers, ampl
                                             onMouseLeave={() => setHoveredTemplate('')}>
                                             <td className="text-center border border-neutral-500 px-4 py-2 break-words max-w-[200px]">
                                                 {pptx.name}
+                                                {pptx.validationProblems && pptx.validationProblems.length > 0 &&
+                                                    <details className="mt-1 text-left text-xs text-amber-700 dark:text-amber-300"
+                                                             id={`templateProblems-${pptx.name}`}>
+                                                        <summary className="cursor-pointer select-none">
+                                                            <IconAlertTriangle size={14} className="inline mr-1 -mt-0.5"/>
+                                                            {pptx.validationProblems.length} problem{pptx.validationProblems.length === 1 ? '' : 's'} found
+                                                        </summary>
+                                                        <ul className="list-disc ml-4 mt-1">
+                                                            {pptx.validationProblems.map((problem: string, i: number) =>
+                                                                <li key={i}>{problem}</li>)}
+                                                        </ul>
+                                                        <p className="mt-1">The template is still available, but users may get the default style instead of this template.</p>
+                                                    </details>
+                                                }
                                             </td>
 
                                             <td className="border border-neutral-500 px-4 py-2"
@@ -876,6 +890,9 @@ export interface Pptx_TEMPLATES {
     name : string;
     isAvailable : boolean;
     amplifyGroups : string[];
+    // Set by the backend after upload: what the template needs but lacks. [] = checked and fine;
+    // undefined = not checked (older templates, or the file could not be read).
+    validationProblems?: string[];
 }
 
 const emptyPptx = () => {

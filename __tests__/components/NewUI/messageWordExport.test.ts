@@ -54,6 +54,35 @@ describe('waitForConvertedFile', () => {
     const out = await waitForConvertedFile('u', 'err', { intervalMs: 0 });
     expect(out).toEqual({ status: 'failed', reason: 'pandoc failed at' });
   });
+  it('returns the warning marker with a ready file when the template was not applied', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (u: string) =>
+      u === 'warn' ? res(true, "The template 't.pptx' could not be applied, so the default style was used.") : res(true)));
+    const out = await waitForConvertedFile('u', 'err', { warningUrl: 'warn', intervalMs: 0 });
+    expect(out).toEqual({ status: 'ready', warning: "The template 't.pptx' could not be applied, so the default style was used." });
+  });
+  it('is plainly ready when there is no warning marker', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (u: string) => (u === 'warn' ? res(false) : res(true))));
+    expect(await waitForConvertedFile('u', 'err', { warningUrl: 'warn', intervalMs: 0 })).toEqual({ status: 'ready' });
+  });
+  it('is still ready when the warning marker cannot be read', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (u: string) => {
+      if (u === 'warn') throw new Error('offline');
+      return res(true);
+    }));
+    expect(await waitForConvertedFile('u', 'err', { warningUrl: 'warn', intervalMs: 0 })).toEqual({ status: 'ready' });
+  });
+  it('does not look for a warning when the backend gives no warningUrl', async () => {
+    const f = vi.fn().mockResolvedValue(res(true));
+    vi.stubGlobal('fetch', f);
+    expect(await waitForConvertedFile('u', 'err', { intervalMs: 0 })).toEqual({ status: 'ready' });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+  it('does not report a warning for a file that never appears', async () => {
+    const f = vi.fn().mockResolvedValue(res(false));
+    vi.stubGlobal('fetch', f);
+    expect(await waitForConvertedFile('u', undefined, { warningUrl: 'warn', maxTries: 2, intervalMs: 0 })).toEqual({ status: 'timeout' });
+    expect(f).not.toHaveBeenCalledWith('warn');
+  });
   it('times out after maxTries', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(res(false)));
     expect(await waitForConvertedFile('u', undefined, { maxTries: 3, intervalMs: 0 })).toEqual({ status: 'timeout' });
