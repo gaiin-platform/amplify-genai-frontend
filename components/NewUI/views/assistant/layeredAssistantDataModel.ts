@@ -5,11 +5,13 @@
  * model, conversation tracking/analysis) that the old admin interface kept in `LayeredAssistantConvConfigs`.
  *
  * The rule this module exists for: **the backend clears any DATA_FIELD a save omits**
- * (`isPublished`, `model`, `trackConversations`, `supportConvAnalysis`, `analysisCategories`, `astIcon`),
+ * (`isPublished`, `model`, `trackConversations`, `supportConvAnalysis`, `analysisCategories`, `astIcon`,
+ * `availableOnRequest`),
  * so a save must always carry the full set. `saveGroupLayeredAssistant` writes the group keys from the
  * top level of the object it is handed (after spreading `data`), so they must be set there and removed
  * from the copied `data`; `astIcon` rides in `data`. A personal layered assistant only persists `data`,
- * and the group-only settings do not apply to it.
+ * and the group-only settings do not apply to it. `availableOnRequest` applies to both kinds and rides
+ * in `data`.
  *
  * No React imports.
  */
@@ -27,6 +29,8 @@ export interface LayeredSettings {
     trackConversations: boolean;
     supportConvAnalysis: boolean;
     analysisCategories: string[];
+    /** Let other users (and System keys) request chat permission. Personal and group layered assistants. */
+    availableOnRequest: boolean;
 }
 
 /** Settings as stored. The list endpoint has returned these both top-level and inside `data`. */
@@ -43,6 +47,7 @@ export function readLayeredSettings(la: Partial<LayeredAssistant> | undefined): 
         trackConversations: !!pick<boolean>(la?.trackConversations, data.trackConversations),
         supportConvAnalysis: !!pick<boolean>(la?.supportConvAnalysis, data.supportConvAnalysis),
         analysisCategories: Array.isArray(categories) ? categories.filter((c) => typeof c === 'string') : [],
+        availableOnRequest: !!pick<boolean>(la?.availableOnRequest, data.availableOnRequest),
     };
 }
 
@@ -88,6 +93,9 @@ export function buildLayeredForSave({ la, settings, isGroup, groupSupportsAnalys
     for (const field of SETTING_FIELDS) delete data[field];
     if (astIcon) data.astIcon = astIcon;
     else delete data.astIcon;
+    // Personal and group layered assistants both support requests. It rides in `data` (the group save
+    // proxy passes `data` through), and the backend clears the field when a save omits it.
+    data.availableOnRequest = !!settings.availableOnRequest;
 
     const next: LayeredAssistant = { ...la, data, updatedAt: now ?? new Date().toISOString() };
     if (!isGroup) return next;

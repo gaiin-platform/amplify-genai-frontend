@@ -12,7 +12,7 @@ import {
 const base = (over: Partial<LayeredAssistant> = {}): LayeredAssistant => ({ ...createLayeredAssistant('LA'), ...over });
 const settings = (over: Partial<LayeredSettings> = {}): LayeredSettings => ({
     isPublished: false, enforceModel: false, model: undefined,
-    trackConversations: false, supportConvAnalysis: false, analysisCategories: [], ...over,
+    trackConversations: false, supportConvAnalysis: false, analysisCategories: [], availableOnRequest: false, ...over,
 });
 
 describe('readLayeredSettings', () => {
@@ -85,7 +85,8 @@ describe('buildLayeredForSave — the full DATA_FIELDS set', () => {
     });
     it('never leaves a stale settings copy in data, even for a personal layered assistant', () => {
         const out = buildLayeredForSave({ la: base({ data: { model: 'm', other: 1 } }), settings: settings(), isGroup: false, groupSupportsAnalysis: false, astIcon: undefined });
-        expect(out.data).toEqual({ other: 1 });
+        // A personal save always carries availableOnRequest (the backend clears omitted DATA_FIELDS).
+        expect(out.data).toEqual({ other: 1, availableOnRequest: false });
     });
     it('writes the enforced model only when enforcing', () => {
         const on = buildLayeredForSave({ la: base(), settings: settings({ enforceModel: true, model: 'gpt' }), isGroup: true, groupSupportsAnalysis: true, astIcon: undefined });
@@ -95,13 +96,27 @@ describe('buildLayeredForSave — the full DATA_FIELDS set', () => {
     });
     it('keeps other data keys, sets the icon, and removes it when cleared', () => {
         const withIcon = buildLayeredForSave({ la: base({ data: { other: 1 } }), settings: settings(), isGroup: false, groupSupportsAnalysis: false, astIcon: { id: 'i' } });
-        expect(withIcon.data).toEqual({ other: 1, astIcon: { id: 'i' } });
+        expect(withIcon.data).toEqual({ other: 1, astIcon: { id: 'i' }, availableOnRequest: false });
         const cleared = buildLayeredForSave({ la: withIcon, settings: settings(), isGroup: false, groupSupportsAnalysis: false, astIcon: undefined });
-        expect(cleared.data).toEqual({ other: 1 });
+        expect(cleared.data).toEqual({ other: 1, availableOnRequest: false });
     });
     it('personal: leaves the group-only fields alone', () => {
         const out = buildLayeredForSave({ la: base(), settings: settings({ isPublished: true }), isGroup: false, groupSupportsAnalysis: false, astIcon: undefined });
         expect('isPublished' in out).toBe(false);
+    });
+    it('personal: carries availableOnRequest in data, on and off, so a save never clears it', () => {
+        const on = buildLayeredForSave({ la: base(), settings: settings({ availableOnRequest: true }), isGroup: false, groupSupportsAnalysis: false, astIcon: undefined });
+        expect(on.data?.availableOnRequest).toBe(true);
+        const off = buildLayeredForSave({ la: base({ data: { availableOnRequest: true } }), settings: settings(), isGroup: false, groupSupportsAnalysis: false, astIcon: undefined });
+        expect(off.data?.availableOnRequest).toBe(false);
+    });
+    it('group: carries availableOnRequest in data too', () => {
+        const out = buildLayeredForSave({ la: base(), settings: settings({ availableOnRequest: true }), isGroup: true, groupSupportsAnalysis: false, astIcon: undefined });
+        expect(out.data?.availableOnRequest).toBe(true);
+    });
+    it('reads availableOnRequest from data or the top level', () => {
+        expect(readLayeredSettings(base({ data: { availableOnRequest: true } })).availableOnRequest).toBe(true);
+        expect(readLayeredSettings(base()).availableOnRequest).toBe(false);
     });
     it('does not mutate its input', () => {
         const la = base({ data: { a: 1 } });
