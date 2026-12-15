@@ -13,6 +13,15 @@ on:
         default: false
         required: true
 
+# One publish at a time per branch. Every push tags the image `:latest` and the ECS service runs `:latest`,
+# so two builds running in parallel race, and the one that finishes LAST wins even when it is the older
+# commit (PRs #450 and #447 merged 7 seconds apart, and the older one overwrote the newer on 2026-12-14).
+# Queued runs are not cancelled mid-build, and GitHub keeps only the newest pending run, so the newest
+# commit always publishes last. Pull request runs only build and scan, so a newer push cancels the old one.
+concurrency:
+  group: ecr-publish-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   SCAN_IMAGE: amplify-frontend:scan-${{ github.sha }}
 
