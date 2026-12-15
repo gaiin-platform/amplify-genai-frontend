@@ -2144,7 +2144,7 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
                 {showActions && (
                   <ActionRow
                     icon={<IconBolt size={18} />}
-                    label="Actions"
+                    label="Action sets"
                     onClick={() => {
                       setPrimaryOpen(false);
                       setSubmenu(null);

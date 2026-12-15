@@ -18,6 +18,9 @@ export interface ActionSet {
   id?: string;
   name: string;
   tags: string[];
+  /** Connector abilities (composite function ids, e.g. "readEmail") the set was built from. */
+  abilityIds?: string[];
+  /** The operations those abilities resolve to. Kept for the classic UI and for sets saved before abilities existed. */
   actions: ActionItem[];
   createdAt?: string;
   updatedAt?: string;
@@ -110,6 +113,7 @@ export const listActionSets = async (limit?: number): Promise<ActionSet[]> => {
             name: actionSetData.name || 'Unnamed Action Set',
             tags: Array.isArray(actionSetData.tags) ? actionSetData.tags : [],
             actions: Array.isArray(actionSetData.actions) ? actionSetData.actions : [],
+            ...(Array.isArray(actionSetData.abilityIds) ? { abilityIds: actionSetData.abilityIds } : {}),
             createdAt: actionSetData.createdAt || new Date(item.createdAt).toISOString(),
             updatedAt: actionSetData.updatedAt || new Date().toISOString()
           };
