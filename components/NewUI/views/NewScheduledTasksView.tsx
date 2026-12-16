@@ -133,8 +133,8 @@ const TYPE_ICON: Record<ScheduledTaskType, React.ReactNode> = {
 
 // ── Small shared primitives (matching NewAssistantsView / NewLibraryView) ──────
 
-const FieldLabel: React.FC<{ children: React.ReactNode; htmlFor?: string }> = ({ children, htmlFor }) => (
-    <label htmlFor={htmlFor} className="mb-1.5 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>{children}</label>
+const FieldLabel: React.FC<{ children: React.ReactNode; htmlFor?: string; id?: string }> = ({ children, htmlFor, id }) => (
+    <label id={id} htmlFor={htmlFor} className="mb-1.5 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>{children}</label>
 );
 
 const textFieldClass = "w-full h-9 px-3 rounded-[8px] text-[13px] border focus:outline-none focus:ring-2 focus:ring-[--accent] focus:ring-offset-1 transition-colors";
@@ -880,6 +880,7 @@ export const NewScheduledTasksView: React.FC = () => {
             }
             return (
                 <select
+                    aria-labelledby="scheduled-task-target-label"
                     disabled={enforced}
                     value={selectedTask.objectInfo?.objectId ?? ''}
                     onChange={(e) => setSelectedTask({ ...selectedTask, objectInfo: { objectId: e.target.value, objectName: prompts.find((p: Prompt) => p.data?.assistant?.definition.assistantId === e.target.value)?.name || '' } })}
@@ -1394,7 +1395,7 @@ export const NewScheduledTasksView: React.FC = () => {
                                     </select>
                                 </div>
                                 <div title={isDisabled() ? 'This task has been preconfigured and cannot be changed.' : ''}>
-                                    <FieldLabel>Assistant or action</FieldLabel>
+                                    <FieldLabel id="scheduled-task-target-label">Assistant or action</FieldLabel>
                                     {getObjectSelector()}
                                 </div>
                             </div>
