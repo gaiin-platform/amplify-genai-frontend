@@ -389,7 +389,9 @@ export const NewScheduledTasksView: React.FC = () => {
     const [notifyEmailsInput, setNotifyEmailsInput] = useState('');
 
     const [allTasks, setAllTasks] = useState<ScheduledTaskPreview[]>([]);
-    const [isLoadingTasks, setIsLoadingTasks] = useState(false);
+    // Starts true: the list is read as soon as the page mounts, and until that returns the page must show
+    // placeholders, not "No scheduled tasks yet" (the first paint happens before the mount effect runs).
+    const [isLoadingTasks, setIsLoadingTasks] = useState(true);
     const [isLoadingTask, setIsLoadingTask] = useState(false);
     const [search, setSearch] = useState('');
     const [typeFilter, setTypeFilter] = useState<string>('All');
