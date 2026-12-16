@@ -1,0 +1,35 @@
+{
+  "defaultEnvironment": "dev",
+  "environments": {
+    "dev": {
+      "url": "https://dev.example.org",
+      "kind": "dev",
+      "expectedUser": "<email, username or name the app shows for the TEST account>",
+      "role": "user",
+      "login": { "adapter": "identifier-first-example" },
+      "services": {
+        "allowedAccountIds": ["<AWS account id of THIS environment only>"],
+        "region": "<aws region, e.g. us-east-2>",
+        "stage": "<stage name used in the backend stack names>",
+        "stackPrefix": "<backend stack prefix>",
+        "deployBranch": "<optional: git branch deployed here; defaults to the stage>",
+        "apiBase": "https://api.dev.example.org",
+        "userPoolId": "<optional: user pool id>",
+        "appClientId": "<optional: user pool app client id>",
+        "frontend": { "cluster": "<optional: ECS cluster of the frontend>", "targetGroup": "<optional: ALB target group of the frontend>" },
+        "repos": {
+          "backend": "/path/to/your/backend/checkout",
+          "frontend": "/path/to/your/frontend/checkout",
+          "pycommon": "/path/to/your/pycommon/checkout"
+        }
+      }
+    },
+    "prod": {
+      "url": "https://app.example.org",
+      "kind": "prod",
+      "expectedUser": "<email, username or name the app shows for the PRODUCTION test account>",
+      "role": "user",
+      "login": { "adapter": "manual" }
+    }
+  }
+}
