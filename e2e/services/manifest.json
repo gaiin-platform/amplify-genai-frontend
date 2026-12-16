@@ -1,0 +1,1228 @@
+{
+  "generatedFrom": "amplify-genai-backend .github/scripts/deploy-config.json + each service's serverless.yml",
+  "stacks": [
+    {
+      "folder": "amplify-lambda",
+      "suffix": "lambda"
+    },
+    {
+      "folder": "amplify-assistants",
+      "suffix": "assistants"
+    },
+    {
+      "folder": "amplify-lambda-admin",
+      "suffix": "admin"
+    },
+    {
+      "folder": "amplify-lambda-api",
+      "suffix": "api"
+    },
+    {
+      "folder": "amplify-lambda-artifacts",
+      "suffix": "artifacts"
+    },
+    {
+      "folder": "amplify-lambda-js",
+      "suffix": "amplify-js"
+    },
+    {
+      "folder": "amplify-lambda-ops",
+      "suffix": "lambda-ops"
+    },
+    {
+      "folder": "chat-billing",
+      "suffix": "chat-billing"
+    },
+    {
+      "folder": "data-disclosure",
+      "suffix": "data-disclosure"
+    },
+    {
+      "folder": "embedding",
+      "suffix": "embedding"
+    },
+    {
+      "folder": "object-access",
+      "suffix": "object-access"
+    },
+    {
+      "folder": "amplify-lambda-assistants-api",
+      "suffix": "assistants-api"
+    },
+    {
+      "folder": "amplify-lambda-assistants-api-google",
+      "suffix": "google"
+    },
+    {
+      "folder": "amplify-lambda-assistants-api-office365",
+      "suffix": "office365"
+    },
+    {
+      "folder": "amplify-agent-loop-lambda",
+      "suffix": "agent-loop"
+    }
+  ],
+  "routes": [
+    {
+      "service": "admin",
+      "method": "GET",
+      "path": "/amplifymin/amplify_groups/affiliated",
+      "function": "get_user_affiliated_groups"
+    },
+    {
+      "service": "admin",
+      "method": "GET",
+      "path": "/amplifymin/amplify_groups/list",
+      "function": "get_user_amplify_groups"
+    },
+    {
+      "service": "admin",
+      "method": "POST",
+      "path": "/amplifymin/auth",
+      "function": "authenticate_admin"
+    },
+    {
+      "service": "admin",
+      "method": "GET",
+      "path": "/amplifymin/configs",
+      "function": "get_admin_config"
+    },
+    {
+      "service": "admin",
+      "method": "POST",
+      "path": "/amplifymin/configs/update",
+      "function": "update_admin_config"
+    },
+    {
+      "service": "admin",
+      "method": "POST",
+      "path": "/amplifymin/critical_errors",
+      "function": "get_critical_errors"
+    },
+    {
+      "service": "admin",
+      "method": "POST",
+      "path": "/amplifymin/critical_errors/resolve",
+      "function": "resolve_critical_error"
+    },
+    {
+      "service": "admin",
+      "method": "GET",
+      "path": "/amplifymin/feature_flags",
+      "function": "get_feature_flags"
+    },
+    {
+      "service": "admin",
+      "method": "GET",
+      "path": "/amplifymin/pptx_templates",
+      "function": "get_pptx_templates"
+    },
+    {
+      "service": "admin",
+      "method": "DELETE",
+      "path": "/amplifymin/pptx_templates/delete",
+      "function": "delete_pptx_template"
+    },
+    {
+      "service": "admin",
+      "method": "POST",
+      "path": "/amplifymin/pptx_templates/upload",
+      "function": "upload_pptx_template"
+    },
+    {
+      "service": "admin",
+      "method": "POST",
+      "path": "/amplifymin/test_endpoint",
+      "function": "test_endpoint"
+    },
+    {
+      "service": "admin",
+      "method": "GET",
+      "path": "/amplifymin/user_app_configs",
+      "function": "get_user_app_configs"
+    },
+    {
+      "service": "admin",
+      "method": "POST",
+      "path": "/amplifymin/verify_amp_member",
+      "function": "is_member_of_amp_group"
+    },
+    {
+      "service": "agent-loop",
+      "method": "GET",
+      "path": "/vu-agent/tools",
+      "function": "toolsEndpointLambda"
+    },
+    {
+      "service": "agent-loop",
+      "method": "POST",
+      "path": "/vu-agent/{proxy+}",
+      "function": "agentRouter"
+    },
+    {
+      "service": "amplify-js",
+      "method": "POST",
+      "path": "/billing/billing-groups-costs",
+      "function": "billing_groups_costs"
+    },
+    {
+      "service": "amplify-js",
+      "method": "POST",
+      "path": "/billing/list-all-user-mtd-costs",
+      "function": "list_all_user_mtd_costs"
+    },
+    {
+      "service": "amplify-js",
+      "method": "POST",
+      "path": "/billing/list-user-mtd-costs",
+      "function": "list_user_mtd_costs"
+    },
+    {
+      "service": "amplify-js",
+      "method": "POST",
+      "path": "/billing/mtd-cost",
+      "function": "mtd_cost_reporter"
+    },
+    {
+      "service": "amplify-js",
+      "method": "POST",
+      "path": "/billing/user-cost-history",
+      "function": "user_cost_history"
+    },
+    {
+      "service": "amplify-js",
+      "method": "POST",
+      "path": "/chat_stream",
+      "note": "streaming chat, manual API Gateway resource"
+    },
+    {
+      "service": "api",
+      "method": "GET",
+      "path": "/apiKeys/api_documentation/get",
+      "function": "get_api_doc"
+    },
+    {
+      "service": "api",
+      "method": "GET",
+      "path": "/apiKeys/api_documentation/get_templates",
+      "function": "get_doc_templates"
+    },
+    {
+      "service": "api",
+      "method": "POST",
+      "path": "/apiKeys/api_documentation/upload",
+      "function": "upload_api_doc"
+    },
+    {
+      "service": "api",
+      "method": "GET",
+      "path": "/apiKeys/get_keys_ast",
+      "function": "get_api_keys_ast"
+    },
+    {
+      "service": "api",
+      "method": "GET",
+      "path": "/apiKeys/get_system_ids",
+      "function": "get_system_ids"
+    },
+    {
+      "service": "api",
+      "method": "POST",
+      "path": "/apiKeys/key/deactivate",
+      "function": "deactivate_key"
+    },
+    {
+      "service": "api",
+      "method": "POST",
+      "path": "/apiKeys/key/rotate",
+      "function": "rotate_api_key"
+    },
+    {
+      "service": "api",
+      "method": "POST",
+      "path": "/apiKeys/keys/create",
+      "function": "create_api_keys"
+    },
+    {
+      "service": "api",
+      "method": "GET",
+      "path": "/apiKeys/keys/get",
+      "function": "get_api_keys"
+    },
+    {
+      "service": "api",
+      "method": "POST",
+      "path": "/apiKeys/keys/update",
+      "function": "update_api_key"
+    },
+    {
+      "service": "api",
+      "method": "POST",
+      "path": "/apiKeys/register_ops",
+      "function": "tools_op"
+    },
+    {
+      "service": "api",
+      "method": "POST",
+      "path": "/notebook/proxy",
+      "function": "notebook_proxy"
+    },
+    {
+      "service": "api",
+      "method": "POST",
+      "path": "/notebook/proxy/raw",
+      "function": "notebook_proxy_raw"
+    },
+    {
+      "service": "api",
+      "method": "POST",
+      "path": "/notebook/upload",
+      "function": "notebook_upload"
+    },
+    {
+      "service": "artifacts",
+      "method": "DELETE",
+      "path": "/artifacts/delete",
+      "function": "delete_artifact"
+    },
+    {
+      "service": "artifacts",
+      "method": "GET",
+      "path": "/artifacts/get",
+      "function": "get_artifact"
+    },
+    {
+      "service": "artifacts",
+      "method": "GET",
+      "path": "/artifacts/get_all",
+      "function": "get_all_artifacts"
+    },
+    {
+      "service": "artifacts",
+      "method": "POST",
+      "path": "/artifacts/rename",
+      "function": "rename_artifact"
+    },
+    {
+      "service": "artifacts",
+      "method": "POST",
+      "path": "/artifacts/save",
+      "function": "save_artifact"
+    },
+    {
+      "service": "artifacts",
+      "method": "POST",
+      "path": "/artifacts/share",
+      "function": "share_artifacts"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/add_path",
+      "function": "add_ast_path"
+    },
+    {
+      "service": "assistants",
+      "method": "DELETE",
+      "path": "/assistant/agentcore/session/delete",
+      "function": "delete_agentcore_session"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/chat/codeinterpreter",
+      "function": "chat_code_int_ast"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/create",
+      "function": "create_ast"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/create/codeinterpreter",
+      "function": "create_code_int_ast"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/delete",
+      "function": "delete_ast"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/extract_sitemap_urls",
+      "function": "extract_sitemap_urls"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/files/download/codeinterpreter",
+      "function": "download_code_int_file"
+    },
+    {
+      "service": "assistants",
+      "method": "GET",
+      "path": "/assistant/get/system_user",
+      "function": "get_astg_system_user"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/get_group_assistant_conversations",
+      "function": "get_group_ast_conversations"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/get_group_assistant_dashboards",
+      "function": "get_group_ast_dashboards"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/get_group_conversations_data",
+      "function": "get_group_convs_data"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/layered/create_or_update",
+      "function": "create_layered_ast"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/layered/delete",
+      "function": "delete_layered_ast"
+    },
+    {
+      "service": "assistants",
+      "method": "GET",
+      "path": "/assistant/layered/list",
+      "function": "list_layered_asts"
+    },
+    {
+      "service": "assistants",
+      "method": "GET",
+      "path": "/assistant/list",
+      "function": "list_asts"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/lookup",
+      "function": "lookup_ast_path"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/migrate_references",
+      "function": "migrate_references"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/process_drive_sources",
+      "function": "reprocess_drive_sources"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/register_ops",
+      "function": "tools_op"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/remove_astp_permissions",
+      "function": "remove_astp_perms"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/request_access",
+      "function": "request_access_to_astp"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/rescan_websites",
+      "function": "rescan_websites"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/save_user_rating",
+      "function": "save_user_rating"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/scrape_website",
+      "function": "scrape_website"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/share",
+      "function": "share_ast"
+    },
+    {
+      "service": "assistants",
+      "method": "POST",
+      "path": "/assistant/validate/assistant_id",
+      "function": "validate_ast_id"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/assistant-api/execute-custom-auto",
+      "function": "execute_custom_auto"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/assistant-api/get-job-result",
+      "function": "get_job_result"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/assistant-api/set-job-result",
+      "function": "set_job_result"
+    },
+    {
+      "service": "assistants-api",
+      "method": "GET",
+      "path": "/integrations/list_supported",
+      "function": "getSupportedIntegrations"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/integrations/mcp/server/delete",
+      "function": "deleteMCPServer"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/integrations/mcp/server/get",
+      "function": "getMCPServer"
+    },
+    {
+      "service": "assistants-api",
+      "method": "GET",
+      "path": "/integrations/mcp/server/oauth/callback",
+      "function": "mcpOAuthCallback",
+      "expect": [
+        400
+      ]
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/integrations/mcp/server/oauth/disconnect",
+      "function": "disconnectMCPOAuth"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/integrations/mcp/server/oauth/exchange",
+      "function": "mcpOAuthExchange"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/integrations/mcp/server/oauth/refresh",
+      "function": "refreshMCPOAuthToken"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/integrations/mcp/server/oauth/start",
+      "function": "startMCPOAuth"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/integrations/mcp/server/refresh",
+      "function": "refreshMCPServerTools"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/integrations/mcp/server/tools",
+      "function": "getMCPServerTools"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/integrations/mcp/server/update",
+      "function": "updateMCPServer"
+    },
+    {
+      "service": "assistants-api",
+      "method": "GET",
+      "path": "/integrations/mcp/servers",
+      "function": "listMCPServers"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/integrations/mcp/servers",
+      "function": "addMCPServer"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/integrations/mcp/servers/test",
+      "function": "testMCPConnection"
+    },
+    {
+      "service": "assistants-api",
+      "method": "GET",
+      "path": "/integrations/oauth/callback",
+      "function": "authCallback",
+      "expect": [
+        400
+      ]
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/integrations/oauth/refresh_token",
+      "function": "refreshIntegrationsToken"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/integrations/oauth/register_secret",
+      "function": "registerIntegrationSecret"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/integrations/oauth/start-auth",
+      "function": "startAuth"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/integrations/oauth/user/delete",
+      "function": "deleteUserIntegration"
+    },
+    {
+      "service": "assistants-api",
+      "method": "GET",
+      "path": "/integrations/oauth/user/list",
+      "function": "listConnectedUserIntegrations"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/integrations/user/files",
+      "function": "listIntegrationFiles"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/integrations/user/files/download",
+      "function": "downloadIntegrationFile"
+    },
+    {
+      "service": "assistants-api",
+      "method": "POST",
+      "path": "/integrations/user/files/upload",
+      "function": "uploadIntegrationFiles"
+    },
+    {
+      "service": "chat-billing",
+      "method": "GET",
+      "path": "/available_models",
+      "function": "get_user_available_models"
+    },
+    {
+      "service": "chat-billing",
+      "method": "GET",
+      "path": "/default_models",
+      "function": "get_default_models"
+    },
+    {
+      "service": "chat-billing",
+      "method": "POST",
+      "path": "/models/register_ops",
+      "function": "tools_op"
+    },
+    {
+      "service": "chat-billing",
+      "method": "GET",
+      "path": "/supported_models/get",
+      "function": "get_supported_models"
+    },
+    {
+      "service": "chat-billing",
+      "method": "POST",
+      "path": "/supported_models/update",
+      "function": "update_supported_models"
+    },
+    {
+      "service": "data-disclosure",
+      "method": "GET",
+      "path": "/data-disclosure/check",
+      "function": "check_dd_decision"
+    },
+    {
+      "service": "data-disclosure",
+      "method": "GET",
+      "path": "/data-disclosure/latest",
+      "function": "get_latest_dd"
+    },
+    {
+      "service": "data-disclosure",
+      "method": "POST",
+      "path": "/data-disclosure/save",
+      "function": "save_dd_decision"
+    },
+    {
+      "service": "data-disclosure",
+      "method": "POST",
+      "path": "/data-disclosure/upload",
+      "function": "upload_dd"
+    },
+    {
+      "service": "embedding",
+      "method": "POST",
+      "path": "/bedrock-kb/download",
+      "function": "bedrock_kb_download"
+    },
+    {
+      "service": "embedding",
+      "method": "POST",
+      "path": "/embedding-delete",
+      "function": "delete_embeddings"
+    },
+    {
+      "service": "embedding",
+      "method": "POST",
+      "path": "/embedding-dual-retrieval",
+      "function": "get_dual_embeddings"
+    },
+    {
+      "service": "embedding",
+      "method": "POST",
+      "path": "/embedding/check-completion",
+      "function": "check_embedding_completion"
+    },
+    {
+      "service": "embedding",
+      "method": "POST",
+      "path": "/embedding/legacy-cleanup",
+      "function": "legacy_cleanup"
+    },
+    {
+      "service": "embedding",
+      "method": "POST",
+      "path": "/embedding/register_ops",
+      "function": "tools_op"
+    },
+    {
+      "service": "embedding",
+      "method": "GET",
+      "path": "/embedding/sqs/get",
+      "function": "get_sqs_messages"
+    },
+    {
+      "service": "embedding",
+      "method": "POST",
+      "path": "/embedding/status",
+      "function": "get_embedding_status"
+    },
+    {
+      "service": "embedding",
+      "method": "POST",
+      "path": "/embedding/terminate",
+      "function": "terminate_embedding"
+    },
+    {
+      "service": "google",
+      "method": "GET",
+      "path": "/google/integrations",
+      "function": "googleListIntegrations"
+    },
+    {
+      "service": "google",
+      "method": "POST",
+      "path": "/google/integrations/{proxy+}",
+      "function": "googleIntegrationsRouter"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/chat",
+      "function": "chat_endpoint"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/chat/convert",
+      "function": "chat_convert"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/datasource/metadata/set",
+      "function": "set_datasource_metadata"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/files/delete",
+      "function": "delete_file"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/files/download",
+      "function": "download_file"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/files/query",
+      "function": "query_user_files"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/files/rename",
+      "function": "rename_user_file"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/files/reprocess/rag",
+      "function": "reprocess_document_for_rag"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/files/set_tags",
+      "function": "set_tags_user_files"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/files/tags/create",
+      "function": "create_tags_user"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/files/tags/delete",
+      "function": "delete_tag_user"
+    },
+    {
+      "service": "lambda",
+      "method": "GET",
+      "path": "/files/tags/list",
+      "function": "list_tags_user"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/files/upload",
+      "function": "upload_file"
+    },
+    {
+      "service": "lambda",
+      "method": "GET",
+      "path": "/poll/status",
+      "function": "get_poll_status"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/rag_migration/action",
+      "function": "rag_migration_action"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/rag_migration/settings",
+      "function": "rag_migration_settings"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/rag_migration/status",
+      "function": "rag_migration_status"
+    },
+    {
+      "service": "lambda",
+      "method": "GET",
+      "path": "/state/accounts/get",
+      "function": "accounts_get"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/state/accounts/save",
+      "function": "accounts_save"
+    },
+    {
+      "service": "lambda",
+      "method": "DELETE",
+      "path": "/state/conversation/delete",
+      "function": "delete_conversation"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/state/conversation/delete_multiple",
+      "function": "delete_multiple_conversations"
+    },
+    {
+      "service": "lambda",
+      "method": "GET",
+      "path": "/state/conversation/get",
+      "function": "get_conversation"
+    },
+    {
+      "service": "lambda",
+      "method": "GET",
+      "path": "/state/conversation/get-upload-url",
+      "function": "get_conv_upload_url"
+    },
+    {
+      "service": "lambda",
+      "method": "GET",
+      "path": "/state/conversation/get/all",
+      "function": "get_all_conversation"
+    },
+    {
+      "service": "lambda",
+      "method": "GET",
+      "path": "/state/conversation/get/empty",
+      "function": "get_empty_conversation"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/state/conversation/get/multiple",
+      "function": "get_multiple_conversations"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/state/conversation/register",
+      "function": "register_conversation"
+    },
+    {
+      "service": "lambda",
+      "method": "PUT",
+      "path": "/state/conversation/upload",
+      "function": "upload_conversation"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/state/register_ops",
+      "function": "tools_op"
+    },
+    {
+      "service": "lambda",
+      "method": "GET",
+      "path": "/state/settings/get",
+      "function": "settings_get"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/state/settings/save",
+      "function": "settings_save"
+    },
+    {
+      "service": "lambda",
+      "method": "GET",
+      "path": "/state/share",
+      "function": "user_get_shares"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/state/share",
+      "function": "user_share_with_users"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/state/share/load",
+      "function": "user_share_load"
+    },
+    {
+      "service": "lambda",
+      "method": "GET",
+      "path": "/state/share/sent",
+      "function": "user_get_sent_shares"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/user-data/{proxy+}",
+      "function": "user_data_router"
+    },
+    {
+      "service": "lambda",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "function": "chat_completions"
+    },
+    {
+      "service": "lambda",
+      "method": "GET",
+      "path": "/v1/models",
+      "function": "openai_list_models"
+    },
+    {
+      "service": "lambda-ops",
+      "method": "POST",
+      "path": "/ops/delete",
+      "function": "delete_op"
+    },
+    {
+      "service": "lambda-ops",
+      "method": "POST",
+      "path": "/ops/get",
+      "function": "get_ops"
+    },
+    {
+      "service": "lambda-ops",
+      "method": "GET",
+      "path": "/ops/get_all",
+      "function": "get_all_ops"
+    },
+    {
+      "service": "lambda-ops",
+      "method": "POST",
+      "path": "/ops/get_op",
+      "function": "get_op"
+    },
+    {
+      "service": "lambda-ops",
+      "method": "POST",
+      "path": "/ops/register",
+      "function": "write_ops"
+    },
+    {
+      "service": "lambda-ops",
+      "method": "POST",
+      "path": "/ops/register_ops",
+      "function": "tools_op"
+    },
+    {
+      "service": "object-access",
+      "method": "POST",
+      "path": "/groups/assistant/add_path",
+      "function": "add_group_assistant_path"
+    },
+    {
+      "service": "object-access",
+      "method": "POST",
+      "path": "/groups/assistants/amplify",
+      "function": "create_amplify_asts"
+    },
+    {
+      "service": "object-access",
+      "method": "POST",
+      "path": "/groups/create",
+      "function": "create_ast_admin_group"
+    },
+    {
+      "service": "object-access",
+      "method": "DELETE",
+      "path": "/groups/delete",
+      "function": "delete_group"
+    },
+    {
+      "service": "object-access",
+      "method": "GET",
+      "path": "/groups/list",
+      "function": "list_groups"
+    },
+    {
+      "service": "object-access",
+      "method": "GET",
+      "path": "/groups/list_all",
+      "function": "list_all_groups"
+    },
+    {
+      "service": "object-access",
+      "method": "POST",
+      "path": "/groups/replace_key",
+      "function": "replace_group_key"
+    },
+    {
+      "service": "object-access",
+      "method": "POST",
+      "path": "/groups/update",
+      "function": "update_groups_by_admins"
+    },
+    {
+      "service": "object-access",
+      "method": "POST",
+      "path": "/groups/update/amplify_groups",
+      "function": "update_group_amp_groups"
+    },
+    {
+      "service": "object-access",
+      "method": "POST",
+      "path": "/groups/update/assistants",
+      "function": "update_group_assistants"
+    },
+    {
+      "service": "object-access",
+      "method": "POST",
+      "path": "/groups/update/members",
+      "function": "update_group_members"
+    },
+    {
+      "service": "object-access",
+      "method": "POST",
+      "path": "/groups/update/members/permissions",
+      "function": "update_member_permission"
+    },
+    {
+      "service": "object-access",
+      "method": "POST",
+      "path": "/groups/update/system_users",
+      "function": "update_group_system_users"
+    },
+    {
+      "service": "object-access",
+      "method": "POST",
+      "path": "/groups/update/types",
+      "function": "update_group_types"
+    },
+    {
+      "service": "object-access",
+      "method": "POST",
+      "path": "/groups/verify_ast_group_member",
+      "function": "is_member_of_Ast_group"
+    },
+    {
+      "service": "object-access",
+      "method": "POST",
+      "path": "/user/create",
+      "function": "create_or_update_user"
+    },
+    {
+      "service": "object-access",
+      "method": "POST",
+      "path": "/utilities/can_access_objects",
+      "function": "can_access_objects"
+    },
+    {
+      "service": "object-access",
+      "method": "GET",
+      "path": "/utilities/emails",
+      "function": "cognito_users_get_emails"
+    },
+    {
+      "service": "object-access",
+      "method": "GET",
+      "path": "/utilities/get_user_groups",
+      "function": "get_cognito_amp_groups"
+    },
+    {
+      "service": "object-access",
+      "method": "POST",
+      "path": "/utilities/simulate_access_to_objects",
+      "function": "simulate_access"
+    },
+    {
+      "service": "object-access",
+      "method": "POST",
+      "path": "/utilities/update_object_permissions",
+      "function": "update_object_perms"
+    },
+    {
+      "service": "object-access",
+      "method": "POST",
+      "path": "/utilities/validate_users",
+      "function": "validate_users"
+    },
+    {
+      "service": "office365",
+      "method": "GET",
+      "path": "/microsoft/integrations",
+      "function": "microsoftListIntegrations"
+    },
+    {
+      "service": "office365",
+      "method": "POST",
+      "path": "/microsoft/integrations/{proxy+}",
+      "function": "microsoftIntegrationsRouter"
+    }
+  ],
+  "scheduled": [
+    {
+      "service": "lambda",
+      "function": "archive_chat_usage",
+      "rate": "cron(0 0 ? * SUN *)",
+      "windowMinutes": 11520
+    },
+    {
+      "service": "lambda",
+      "function": "sweep_ephemeral_files",
+      "rate": "cron(0 4 * * ? *)",
+      "windowMinutes": 1560
+    },
+    {
+      "service": "lambda",
+      "function": "rag_migration_tick",
+      "rate": "rate(1 minute)",
+      "windowMinutes": 10
+    },
+    {
+      "service": "lambda",
+      "function": "cleanup_missed_rag_secrets",
+      "rate": "cron(0 3 * * ? *)",
+      "windowMinutes": 1560
+    },
+    {
+      "service": "assistants",
+      "function": "reap_idle_code_interpreter_sessions",
+      "rate": "rate(5 minutes)",
+      "windowMinutes": 25
+    },
+    {
+      "service": "admin",
+      "function": "sync_assistant_admins",
+      "rate": "rate(3 minutes)",
+      "windowMinutes": 15
+    },
+    {
+      "service": "amplify-js",
+      "function": "reset_billing",
+      "rate": "cron(0 0 * * ? *)",
+      "windowMinutes": 1560
+    },
+    {
+      "service": "agent-loop",
+      "function": "scheduledTasksProcessor",
+      "rate": "rate(3 minutes)",
+      "windowMinutes": 15
+    }
+  ],
+  "externalHosts": [
+    "generativelanguage.googleapis.com",
+    "oauth2.googleapis.com",
+    "accounts.google.com",
+    "login.microsoftonline.com",
+    "graph.microsoft.com"
+  ]
+}
