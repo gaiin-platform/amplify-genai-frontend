@@ -47,6 +47,7 @@ import {
 } from '@tabler/icons-react';
 
 import HomeContext from '@/components/Home/home.context';
+import { ConfirmDialog } from '@/components/NewUI/shared/ConfirmDialog';
 import { InfoTooltip } from '@/components/NewUI/shared/InfoTooltip';
 import { SearchInput } from '@/components/NewUI/shared/SearchInput';
 import { ToggleSwitch } from '@/components/NewUI/shared/ToggleSwitch';
@@ -364,6 +365,8 @@ export const NewScheduledTasksView: React.FC = () => {
     const [selectedTask, setSelectedTask] = useState<ScheduledTask>(initTask ?? emptyTask());
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isDeletingId, setIsDeletingId] = useState<string | null>(null);
+    // The task the user clicked the trash icon of; nothing is deleted until they confirm in the dialog.
+    const [pendingDelete, setPendingDelete] = useState<{ taskId: string; taskName: string } | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [isViewingLogs, setIsViewingLogs] = useState(false);
     const [isLoadingLogs, setIsLoadingLogs] = useState(false);
@@ -550,8 +553,7 @@ export const NewScheduledTasksView: React.FC = () => {
         }
     };
 
-    const handleDeleteTask = async (taskId: string, e: React.MouseEvent) => {
-        e.stopPropagation();
+    const handleDeleteTask = async (taskId: string) => {
         setIsDeletingId(taskId);
         const result = await deleteScheduledTask(taskId);
         if (result.success) {
@@ -1511,7 +1513,7 @@ export const NewScheduledTasksView: React.FC = () => {
                                                 isSelected={selectedTask.taskId === task.taskId}
                                                 isDeleting={isDeletingId === task.taskId}
                                                 onClick={() => handleLoadTask(task.taskId)}
-                                                onDelete={(e) => handleDeleteTask(task.taskId, e)}
+                                                onDelete={(e) => { e.stopPropagation(); setPendingDelete({ taskId: task.taskId, taskName: task.taskName || 'Untitled task' }); }}
                                             />
                                         ))}
                                     </div>
@@ -1549,6 +1551,19 @@ export const NewScheduledTasksView: React.FC = () => {
                     {isViewingLogs ? renderLogsPanel() : renderEditorPanel()}
                 </div>
             </div>
+
+            <ConfirmDialog
+                isOpen={pendingDelete !== null}
+                title="Delete scheduled task?"
+                message={<>Are you sure you want to delete &quot;{pendingDelete?.taskName}&quot;? This cannot be undone.</>}
+                confirmLabel="Delete"
+                onConfirm={() => {
+                    const target = pendingDelete;
+                    setPendingDelete(null);
+                    if (target) void handleDeleteTask(target.taskId);
+                }}
+                onCancel={() => setPendingDelete(null)}
+            />
         </div>
     );
 };
