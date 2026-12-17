@@ -50,7 +50,7 @@ jobs:
       # 1. Build into the local Docker daemon only (nothing is pushed yet) so the
       #    exact image that gets scanned is the image that gets pushed.
       - name: Build image (local, not pushed)
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: .
           load: true
