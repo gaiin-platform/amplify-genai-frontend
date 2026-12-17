@@ -45,7 +45,7 @@
     "moment-timezone": "^0.5.34",
     "next": "^15.5.27",
     "next-auth": "^4.24.5",
-    "next-i18next": "^13.2.2",
+    "next-i18next": "^16.5.3",
     "openai": "^4.19.0",
     "papaparse": "^5.4.1",
     "prismjs": "^1.30.0",
