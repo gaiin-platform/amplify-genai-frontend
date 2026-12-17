@@ -190,6 +190,13 @@ export const DataSourcesBlock: React.FC<Props> = (
                     <div className="relative group">
                         <div 
                             className="rounded-lg shadow-lg overflow-hidden relative"
+                            // Lets UI layers (e.g. the docs editor's "Open in editor" button)
+                            // find which attachment a card shows without guessing from position.
+                            data-source-card="true"
+                            data-source-id={d.id ?? ''}
+                            data-source-name={d.name ?? ''}
+                            data-source-type={d.type ?? ''}
+                            data-source-group-id={d.groupId ?? ''}
                             style={{
                                 width: '200px',
                                 height: '200px',

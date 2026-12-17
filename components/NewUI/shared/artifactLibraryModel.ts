@@ -12,7 +12,23 @@ export type ArtifactLibraryRecord = Omit<Artifact, 'contents'> & {
   savedAt?: string;
   /** The chat's artifactId, shared by every version of one artifact. Absent on older saves. */
   lineageId?: string;
+  /** On live shares (see `live`): when the owner shared it, and their message. */
+  sharedAt?: string;
+  shareMessage?: string;
+  /**
+   * True when this is the owner's own version, shared live with you: it is read
+   * through the owner (`getArtifact(key, sharedBy)`) and follows their edits. Copies
+   * from the older share flow carry `sharedBy` without `live`.
+   */
+  live?: boolean;
 };
+
+/** Your own artifact — not something someone shared with you. */
+export const isOwnArtifact = (artifact: Partial<ArtifactLibraryRecord>): boolean => !artifact.sharedBy;
+
+/** The owner to read a version through, for live shares; undefined for everything else. */
+export const artifactReadOwner = (artifact: Partial<ArtifactLibraryRecord>): string | undefined =>
+  artifact.live && typeof artifact.sharedBy === 'string' ? artifact.sharedBy : undefined;
 
 export type ArtifactSourceMatch = {
   conversation?: Conversation;
@@ -48,6 +64,12 @@ export type ArtifactLibraryItem = {
    * whole stack (e.g. rename it) on the strength of it.
    */
   groupedBy?: 'lineage' | 'name' | 'record';
+  /**
+   * The lineage that tied this stack together — the saved `lineageId`, or the chat's
+   * artifact id for older saves without one. Sent when sharing so the server stamps the
+   * chat's id, which is what later versions from that chat are saved under.
+   */
+  lineageHint?: string;
 };
 
 export type ArtifactCreated = {
@@ -143,7 +165,10 @@ function versionOf(artifact: Partial<ArtifactLibraryRecord>): number | undefined
 }
 
 export function artifactStableKey(artifact: Partial<ArtifactLibraryRecord>): string {
-  return `${artifactIdOf(artifact)}::${versionOf(artifact) ?? 1}`;
+  // Ids come from name + date + version, so someone else's shared artifact can carry the
+  // same id as one of yours; keep them apart by who shared it.
+  const owner = typeof artifact.sharedBy === 'string' && artifact.sharedBy ? `${artifact.sharedBy}#` : '';
+  return `${owner}${artifactIdOf(artifact)}::${versionOf(artifact) ?? 1}`;
 }
 
 export function artifactDisplayName(artifact: Partial<ArtifactLibraryRecord>): string {
@@ -417,9 +442,13 @@ export function groupArtifactLibraryItems(
   // Map insertion order follows the newest-first sort, so each group sits where its
   // most recently saved version would.
   const groups = new Map<string, ArtifactLibraryItem[]>();
+  const groupLineage = new Map<string, string>();
   for (const item of sortArtifactLibraryItemsNewestFirst(items)) {
     const { name, createdAt, version } = item.artifact;
-    const baseKey = artifactGroupKey(item.artifact, chatLineage.get(versionRefKey(name, createdAt, version)));
+    const fromChat = chatLineage.get(versionRefKey(name, createdAt, version));
+    const baseKey = artifactGroupKey(item.artifact, fromChat);
+    const lineage = (typeof item.artifact.lineageId === 'string' && item.artifact.lineageId) || fromChat;
+    if (baseKey.startsWith('lineage:') && lineage && !groupLineage.has(baseKey)) groupLineage.set(baseKey, lineage);
     let key = baseKey;
     if (baseKey.startsWith('name:')) {
       for (let n = 2; groups.get(key)?.some((other) => versionNumber(other) === versionNumber(item)); n++) {
@@ -437,7 +466,8 @@ export function groupArtifactLibraryItems(
     const versions = group
       .map((item) => ({ ...item, versions: [] }))
       .sort((a, b) => versionNumber(a) - versionNumber(b) || (a.created?.ms ?? 0) - (b.created?.ms ?? 0));
-    return { ...versions[versions.length - 1], versions, groupedBy };
+    const lineageHint = groupLineage.get(key);
+    return { ...versions[versions.length - 1], versions, groupedBy, ...(lineageHint ? { lineageHint } : {}) };
   });
 }
 

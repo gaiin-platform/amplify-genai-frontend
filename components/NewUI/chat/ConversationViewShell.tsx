@@ -47,6 +47,8 @@ import { NewUITruncationNoticeLayer } from './NewUITruncationNoticeLayer';
 import { ArtifactPanelLayer } from './ArtifactPanelLayer';
 import { ArtifactSplitterLayer } from './ArtifactSplitterLayer';
 import { ArtifactInlineCardLayer } from './ArtifactInlineCardLayer';
+import { DocAttachmentLayer } from '@/components/NewUI/docs/DocAttachmentLayer';
+import { isDocsEditorEnabled } from '@/components/NewUI/docs/docsFlag';
 import { getChatFont } from '@/components/NewUI/shared/userDisplayPrefs';
 import HomeContext from '@/components/Home/home.context';
 import { FileDropOverlay, useFileDropTarget } from '@/components/NewUI/shared/FileDropZone';
@@ -1856,6 +1858,9 @@ const ConversationViewShellInner: React.FC<ConversationViewShellProps> = ({
 
       {/* Fallback cards for older artifact generation markup. */}
       <ArtifactInlineCardLayer />
+
+      {/* .docx attachments: auto-open in the doc editor on send + "Open in editor" button. */}
+      {isDocsEditorEnabled(featureFlags) && <DocAttachmentLayer />}
     </div>
   );
 };

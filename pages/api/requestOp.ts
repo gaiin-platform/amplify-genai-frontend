@@ -6,6 +6,7 @@ import { validateUrlForSSRF } from "@/utils/app/urlValidation";
 import { readBackendClientError } from "@/utils/server/backendError";
 import { AdminConfigTypes } from "@/types/admin";
 import { DOCUMENTATION_URL_ERROR, normalizeDocumentationUrl } from "@/utils/app/deploymentContact";
+import { shouldCompressPath } from "@/utils/app/requestCompression";
 
 export const config = {
     api: {
@@ -21,8 +22,6 @@ interface reqPayload {
     body?: any,
 }
 
-// Paths that should not be compressed
-const NO_COMPRESSION_PATHS = ['/billing', '/se', "/amp", '/vu-agent', "/user-data", "/data-disclosure", "/integrations", "/notebook"];
 
 const MCP_URL_OPS = new Set(['/mcp/servers/test', '/mcp/servers', '/mcp/server/update']);
 
@@ -114,7 +113,7 @@ const requestOp =
         if (payload) {
             // Use originalPath if available (set when running locally), otherwise use path
             const pathToCheck = reqData.originalPath || reqData.path;
-            const shouldCompress = !NO_COMPRESSION_PATHS.includes(pathToCheck);
+            const shouldCompress = shouldCompressPath(pathToCheck);
 
             if (shouldCompress) {
                 try {

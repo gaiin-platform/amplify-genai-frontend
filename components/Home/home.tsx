@@ -112,6 +112,8 @@ import { ChatsListView } from '@/components/NewUI/views/ChatsListView';
 import { NewLibraryView } from '@/components/NewUI/views/NewLibraryView';
 import { ConversationViewShell } from '@/components/NewUI/chat/ConversationViewShell';
 import { PromptTemplateDialogHost } from '@/components/NewUI/shared/PromptTemplateDialogHost';
+import { DocPanel } from '@/components/NewUI/docs/DocPanel';
+import { isDocsEditorEnabled } from '@/components/NewUI/docs/docsFlag';
 import { LayeredBuilderHost } from '@/components/NewUI/shared/LayeredBuilderHost';
 import { AssistantAdminUIHost } from '@/components/NewUI/shared/AssistantAdminUIHost';
 import { UIPreferenceBanner, getUIPreference, setUIPreference, type UIPreference } from '@/components/NewUI/UIPreferenceBanner';
@@ -2000,6 +2002,9 @@ const Home = ({
                                     popup opened by amplifyUsePromptTemplate survives when
                                     Settings closes. */}
                                 <PromptTemplateDialogHost />
+                                {/* Word docs editor panel (half screen / fullscreen). Mounted here, not in the
+                                    chat shell, so a doc can open from any page. Off unless docsEditor is on. */}
+                                {isDocsEditorEnabled(featureFlags) && <DocPanel />}
                                 {/* Layered Assistant Builder — listens for openLayeredBuilderTrigger.
                                     The event's only classic-UI listener is UserMenu, which is not
                                     rendered in this branch. This host provides the equivalent for

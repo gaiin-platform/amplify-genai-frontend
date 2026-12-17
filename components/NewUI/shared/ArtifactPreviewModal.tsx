@@ -1,4 +1,4 @@
-import { IconArrowUpRight, IconChevronLeft, IconChevronRight, IconCode, IconLoader2, IconX } from '@tabler/icons-react';
+import { IconArrowUpRight, IconChevronLeft, IconChevronRight, IconCode, IconLoader2, IconShare, IconX } from '@tabler/icons-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -19,6 +19,10 @@ interface Props {
   onOpenChat?: (shown: ArtifactLibraryItem) => void;
   /** Fetches a saved version's content; older versions load only when stepped to. */
   loadVersion?: (version: ArtifactLibraryItem) => Promise<ArtifactLibraryItem>;
+  /** Your own artifacts only: opens the share dialog. */
+  onShare?: () => void;
+  /** Set for artifacts someone shared with you ("Shared by …"); hides the source chat. */
+  sharedLabel?: string;
 }
 
 export const ArtifactPreviewModal: React.FC<Props> = ({
@@ -26,6 +30,8 @@ export const ArtifactPreviewModal: React.FC<Props> = ({
   onClose,
   onOpenChat,
   loadVersion,
+  onShare,
+  sharedLabel,
 }) => {
   const closeRef = useRef<HTMLButtonElement>(null);
   const [showCode, setShowCode] = useState(false);
@@ -181,7 +187,9 @@ export const ArtifactPreviewModal: React.FC<Props> = ({
                   </time>
                 </>
               )}
-              {shown.source.conversation
+              {sharedLabel
+                ? ` · ${sharedLabel}`
+                : shown.source.conversation
                 ? ` · ${shown.source.conversation.name}`
                 : shown.source.conversationId
                 ? ' · Source conversation'
@@ -242,6 +250,21 @@ export const ArtifactPreviewModal: React.FC<Props> = ({
                 <IconCode size={14} />
               </button>
             )}
+            {onShare && (
+              <button
+                type="button"
+                aria-label="Share artifact"
+                title="Share"
+                onClick={onShare}
+                className="h-8 px-2 rounded-[7px] text-[12px] border inline-flex items-center gap-1"
+                style={{
+                  color: 'var(--text-secondary)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <IconShare size={14} /> Share
+              </button>
+            )}
             <ArtifactExportMenu
               type={shown.nuiType}
               name={shown.name}
@@ -274,25 +297,32 @@ export const ArtifactPreviewModal: React.FC<Props> = ({
           <span
             className="text-[12px] truncate"
             style={{ color: 'var(--text-muted)' }}
+            title={sharedLabel ? shown.artifact.shareMessage || undefined : undefined}
           >
-            {shown.source.conversation
+            {sharedLabel
+              ? shown.artifact.shareMessage
+                ? `“${shown.artifact.shareMessage}”`
+                : 'View only — updates when the owner edits it'
+              : shown.source.conversation
               ? `Generated in ${shown.source.conversation.name}`
               : shown.source.conversationId
               ? 'Generated in source conversation'
               : 'Source conversation unavailable'}
           </span>
-          <button
-            type="button"
-            disabled={!shown.source.conversationId || !onOpenChat}
-            onClick={() => onOpenChat?.(shown)}
-            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[7px] text-[12px] font-medium disabled:opacity-40"
-            style={{
-              color: 'var(--accent-fg)',
-              backgroundColor: 'var(--accent)',
-            }}
-          >
-            <IconArrowUpRight size={14} /> Open in chat
-          </button>
+          {!sharedLabel && (
+            <button
+              type="button"
+              disabled={!shown.source.conversationId || !onOpenChat}
+              onClick={() => onOpenChat?.(shown)}
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[7px] text-[12px] font-medium disabled:opacity-40"
+              style={{
+                color: 'var(--accent-fg)',
+                backgroundColor: 'var(--accent)',
+              }}
+            >
+              <IconArrowUpRight size={14} /> Open in chat
+            </button>
+          )}
         </footer>
       </section>
     </div>,

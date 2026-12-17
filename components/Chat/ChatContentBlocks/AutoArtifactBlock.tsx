@@ -17,6 +17,12 @@ import { appendAutoArtifactChunk, buildArtifactEditContext, findUserRequest, isC
 import { claimArtifactStream, getLiveConversations, getLiveSelectedConversationId, releaseArtifactStream } from "@/hooks/useChatSendService";
 import { condenseForConversationHistory, isRemoteConversation, saveConversations } from "@/utils/app/conversation";
 import { uploadConversation } from "@/services/remoteConversationService";
+import { artifactDocKind, currentArtifactDocText, docForArtifact } from "@/components/NewUI/docs/artifactDocs";
+import { openDocPanel } from "@/components/NewUI/docs/DocPanel";
+import { noteStreaming } from "@/components/NewUI/docs/suggestionsStore";
+import { isDocsEditorEnabled } from "@/components/NewUI/docs/docsFlag";
+import { DOC_KINDS } from "@/components/NewUI/docs/docKinds";
+import { useArtifactDoc } from "@/components/NewUI/docs/useArtifactDoc";
 
 interface Props {
     content: string;
@@ -40,6 +46,7 @@ const AutoArtifactsBlock: React.FC<Props> = ({content, ready, message}) => {
         dispatch: homeDispatch, handleUpdateSelectedConversation, getDefaultModel
     } = useContext(HomeContext);
     const llmPromptedRef = useRef<boolean>(false);
+    const docsEnabled = isDocsEditorEnabled(featureFlags);
 
     const conversationsRef = useRef(conversations);
     const selectedConversationRef = useRef(selectedConversation);
@@ -233,18 +240,30 @@ const prepareArtifacts = (jsonContent: string, retry: boolean) => {
         const instr = `${instructions || description}${requestedType ? `\nThis Artifact is expected to be of type: '${requestedType}'.` : ''}`;
         const includeArtifactsId = data.includeArtifactsId || [];
 
-        const additionalContent = appendRelevantArtifacts(includeArtifactsId, artifactId);
-        const webSearchContent = collectRecentWebSearchResults();
+        const start = (currentDocText?: string | null) => {
+            const additionalContent = appendRelevantArtifacts(includeArtifactsId, artifactId, currentDocText ?? undefined);
+            const webSearchContent = collectRecentWebSearchResults();
 
-        const userRequest = findUserRequest(selectedConversation?.messages ?? [], message.id);
-        const prompt = `${userRequest ? `The user's request:\n${userRequest}\n\n` : ''}${instr}\n\n${additionalContent}${webSearchContent}`
+            const userRequest = findUserRequest(selectedConversation?.messages ?? [], message.id);
+            const prompt = `${userRequest ? `The user's request:\n${userRequest}\n\n` : ''}${instr}\n\n${additionalContent}${webSearchContent}`
 
-        getArtifactMessages(prompt,  artifactDetail as ArtifactBlockDetail, data.type, messageKey, cooldownKey);
+            getArtifactMessages(prompt,  artifactDetail as ArtifactBlockDetail, data.type, messageKey, cooldownKey);
+        };
+
+        // Rewriting an artifact that is already a doc: start from the doc as it is now
+        // (it holds the user's own edits), not from the older artifact text.
+        const previous = selectedConversation?.artifacts?.[artifactId]?.slice(-1)[0];
+        if (docsEnabled && previous && artifactDocKind(previous.type)) {
+            currentArtifactDocText(previous).then(start, () => start());
+        } else {
+            start();
+        }
 }
 
 
 
-const appendRelevantArtifacts = (includeArtifactsId: string[], currentId: string) => {
+/** `currentDocText`: the current artifact's doc content, used instead of its stored text. */
+const appendRelevantArtifacts = (includeArtifactsId: string[], currentId: string, currentDocText?: string) => {
     console.log( "included artifacts: ", includeArtifactsId );
     let instr = "These are previous artifacts that may or may not be useful for you to look at:\n";
     let versionInstr = '\n\n';
@@ -257,7 +276,7 @@ const appendRelevantArtifacts = (includeArtifactsId: string[], currentId: string
             const lastArtifact = artifacts.slice(-1)[0].contents;
             const content = lzwUncompress(lastArtifact);
             if (id === currentId) {
-                versionInstr += buildArtifactEditContext(content);
+                versionInstr += buildArtifactEditContext(currentDocText ?? content);
             } else {
                 instr += `Artifact ID: ${id}, Content: ${content}\n\n`;
             }
@@ -429,7 +448,11 @@ const getArtifactMessages = async (llmInstructions: string, artifactDetail: Arti
 
             statsService.sendChatEvent(chatBody);
 
-            window.dispatchEvent(new CustomEvent('openArtifactsTrigger', { detail: { isOpen: true, artifactIndex:  selectArtifacts.length - 1}} ));
+            // Written and table artifacts open in the doc editor when they finish, so the text
+            // viewer is not opened for them while they stream.
+            if (!(docsEnabled && artifactDocKind(normalizedType || type))) {
+                window.dispatchEvent(new CustomEvent('openArtifactsTrigger', { detail: { isOpen: true, artifactIndex:  selectArtifacts.length - 1}} ));
+            }
 
             const response = await sendChatRequestWithDocuments(chatEndpoint || null, chatBody, controller.signal, metaHandler);
             // sendChatRequestWithDocuments returns the error text as a non-OK response instead of throwing.
@@ -565,6 +588,33 @@ const getArtifactMessages = async (llmInstructions: string, artifactDetail: Arti
                     selectArtifacts[selectArtifacts.length - 1].contents = lzwCompress(artifactText);
                     updatedConversation = mergeAutoArtifactMessage(updatedConversation, messageId, { content: text });
                 }
+                // Written and table artifacts become a real Word / Excel doc and open in the
+                // doc editor. The doc is the saved artifact then, so the text copy is not saved too.
+                // A rewrite of an artifact that is already a doc is not saved: its differences
+                // are added to this reply as suggestions the user accepts or rejects.
+                let savedAsDoc = false;
+                let openDocId: string | null = null;
+                if (!controller.signal.aborted && !cutOff && docsEnabled) {
+                    const completed = selectArtifacts[selectArtifacts.length - 1];
+                    if (artifactDocKind(completed.type)) {
+                        const asDoc = await docForArtifact(completed, lzwUncompress(completed.contents as any), { update: true });
+                        if (asDoc.success) {
+                            savedAsDoc = true;
+                            openDocId = asDoc.data.docId;
+                            if (asDoc.data.suggestions) {
+                                noteStreaming();
+                                text = `${text.trimEnd()}\n\n${asDoc.data.suggestions}\n`;
+                                updatedConversation = mergeAutoArtifactMessage(updatedConversation, messageId, { content: text });
+                            } else if (asDoc.data.unchanged) {
+                                text = `${text.trimEnd()}\n\n_The new version matches the document already, so nothing changed._\n`;
+                                updatedConversation = mergeAutoArtifactMessage(updatedConversation, messageId, { content: text });
+                            }
+                        } else {
+                            console.warn('Could not open the artifact as a doc; keeping it as a text artifact:', asDoc.message);
+                        }
+                    }
+                }
+
                 updatedConversation = mergeAutoArtifactMessage(updatedConversation, messageId, {
                     artifactStatus: controller.signal.aborted
                         ? ArtifactMessageStatus.STOPPED
@@ -575,11 +625,13 @@ const getArtifactMessages = async (llmInstructions: string, artifactDetail: Arti
                 });
 
                 commitConversation(updatedConversation);
+                // Opened after the reply is in place, so the doc highlights its suggestions.
+                if (openDocId && isSourceOpen()) openDocPanel(openDocId);
 
                 // ── Auto-save to server (fire-and-forget) so the artifact is
                 //    immediately available in the library even without the user
                 //    clicking "Save Artifact" manually.
-                if (!controller.signal.aborted && !cutOff) {
+                if (!controller.signal.aborted && !cutOff && !savedAsDoc) {
                     const artifactToSave = selectArtifacts[selectArtifacts.length - 1];
                     const savePayload = buildArtifactSavePayload(artifactToSave);
                     const saveRequest = savePayload && selectedConversation?.id
@@ -763,9 +815,14 @@ const DirectArtifactCard: React.FC<DirectCardProps> = ({ message, generating, sa
     const requestFailed = cancelled && !!requestError;
     const canRetry = requestFailed && !!message.data?.artifactResume && !!message.data?.artifacts?.[0] && !artifactIsStreaming;
     const isGeneratingNow = !stopped && !cancelled && (generating || (artifactIsStreaming && !artifact));
+    // Written and table artifacts open in the doc editor (as Word / Excel) instead of the artifact panel.
+    const artifactDoc = useArtifactDoc(isGeneratingNow || incomplete ? null : artifact);
+    const shownOpen = artifactDoc.opensAsDoc ? artifactDoc.isOpen : isPanelOpen;
 
     const handleTogglePanel = () => {
-        if (isPanelOpen) {
+        if (artifactDoc.opensAsDoc) {
+            void artifactDoc.toggle();
+        } else if (isPanelOpen) {
             window.dispatchEvent(new CustomEvent('openArtifactsTrigger', { detail: { isOpen: false } }));
         } else if (data) {
             homeDispatch({ field: 'selectedArtifacts', value: data.list });
@@ -843,7 +900,8 @@ const DirectArtifactCard: React.FC<DirectCardProps> = ({ message, generating, sa
     }
 
     const displayTitle  = artifact?.name || (isGeneratingNow ? 'Creating artifact…' : 'Artifact');
-    const displayType   = isGeneratingNow ? 'Writing…' : incomplete ? (requestError ? 'Couldn\u2019t continue \u2014 try again' : 'Cut off before finishing') : typeLabel(artifact?.type, artifact?.metadata?.language as string);
+    const docLabel      = DOC_KINDS[artifactDoc.kind ?? 'docx'].label;
+    const displayType   = isGeneratingNow ? 'Writing…' : incomplete ? (requestError ? 'Couldn\u2019t continue \u2014 try again' : 'Cut off before finishing') : artifactDoc.opensAsDoc ? docLabel : typeLabel(artifact?.type, artifact?.metadata?.language as string);
     const version       = artifact?.version;
     const showVersion   = !isGeneratingNow && typeof version === 'number' && version > 1;
 
@@ -927,8 +985,11 @@ const DirectArtifactCard: React.FC<DirectCardProps> = ({ message, generating, sa
             {!isGeneratingNow && (
                 <button
                     type="button"
-                    aria-label={isPanelOpen ? 'Hide artifact panel' : 'Open artifact panel'}
+                    aria-label={artifactDoc.opensAsDoc
+                        ? (shownOpen ? `Close ${docLabel.toLowerCase()}` : `Open in the ${DOC_KINDS[artifactDoc.kind ?? 'docx'].shortLabel.toLowerCase()} editor`)
+                        : (shownOpen ? 'Hide artifact panel' : 'Open artifact panel')}
                     onClick={handleTogglePanel}
+                    disabled={artifactDoc.busy}
                     style={{
                         display: 'flex', alignItems: 'center', gap: 5,
                         padding: '0 10px', height: 28, borderRadius: 7,
@@ -941,8 +1002,8 @@ const DirectArtifactCard: React.FC<DirectCardProps> = ({ message, generating, sa
                     onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = 'var(--bg-hover)'; }}
                     onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
                 >
-                    {isPanelOpen ? <IconEyeOff size={13} aria-hidden="true" /> : <IconEye size={13} aria-hidden="true" />}
-                    {isPanelOpen ? 'Hide' : 'Open'}
+                    {shownOpen ? <IconEyeOff size={13} aria-hidden="true" /> : <IconEye size={13} aria-hidden="true" />}
+                    {artifactDoc.busy ? 'Opening…' : shownOpen ? 'Hide' : 'Open'}
                 </button>
             )}
         </div>

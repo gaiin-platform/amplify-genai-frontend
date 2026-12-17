@@ -580,8 +580,12 @@ export const Artifacts: React.FC<Props> = ({artifactIndex}) => { //artifacts
         
         statsService.shareArtifactEvent(selectArtifactList[versionIndex], shareWith);
         const result = await shareArtifact(selectArtifactList[versionIndex], shareWith);
+        const outsideOrganization: string[] = Array.isArray(result?.outsideOrganization) ? result.outsideOrganization : [];
         if (result.success) {
             toast("Shared Successfully");
+            if (outsideOrganization.length) alert(`Not shared with ${outsideOrganization.join(', ')}. Artifacts can only be shared within your organization.`);
+        } else if (outsideOrganization.length) {
+            alert(result.message || "Artifacts can only be shared within your organization.");
         } else {
             alert("Shared failed, please try again later...");
         }

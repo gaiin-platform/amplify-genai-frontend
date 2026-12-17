@@ -44,6 +44,7 @@ import {
     IconLibrary,
     IconArrowUpRight,
     IconPencil,
+    IconShare,
 } from '@tabler/icons-react';
 import type { Conversation } from '@/types/chat';
 import HomeContext from '@/components/Home/home.context';
@@ -63,6 +64,8 @@ import { handleFile } from '@/components/Chat/AttachFile';
 import type { AttachedDocument } from '@/types/attacheddocument';
 import AttachmentPreview from '@/components/NewUI/shared/AttachmentPreview';
 import ArtifactPreviewModal from '@/components/NewUI/shared/ArtifactPreviewModal';
+import ArtifactShareModal from '@/components/NewUI/shared/ArtifactShareModal';
+import { canShareArtifact, sharedByLabel } from '@/components/NewUI/shared/artifactSharing';
 import ConfirmDialog from '@/components/NewUI/shared/ConfirmDialog';
 import NewUILoadingStatus from '@/components/NewUI/shared/NewUILoadingStatus';
 import { SortableHeader } from '@/components/NewUI/shared/SortableHeader';
@@ -78,9 +81,11 @@ import {
 import { buildPromptWithInstruction } from '@/components/NewUI/shared/customInstructions';
 import { DEFAULT_SYSTEM_PROMPT } from '@/utils/app/const';
 import {
+    artifactReadOwner,
     buildArtifactLibraryItems,
     formatArtifactCreated,
     hydrateArtifactLibraryItem,
+    isOwnArtifact,
     renameArtifactInConversation,
     type ArtifactLibraryItem,
 } from '@/components/NewUI/shared/artifactLibraryModel';
@@ -92,7 +97,10 @@ import {
     renameArtifactsRemote,
     resolveArtifactRenameKeys,
 } from '@/components/NewUI/shared/artifactRename';
-import { getAllArtifacts, getArtifact } from '@/services/artifactsService';
+import { getAllArtifacts, getArtifact, removeSharedArtifact } from '@/services/artifactsService';
+import { DocLibraryRow, NewDocButtons, useLibraryDocs } from '@/components/NewUI/docs/DocsLibrarySection';
+import { mergeDocsIntoArtifacts } from '@/components/NewUI/docs/docsLibraryModel';
+import { isDocsEditorEnabled } from '@/components/NewUI/docs/docsFlag';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 // sanitizePageKey / buildLibraryQuery live in shared/libraryQuery.ts so the
@@ -581,7 +589,13 @@ const ArtifactLibraryRow: React.FC<{
     onView: () => void;
     onChat: () => void;
     onRename: (name: string) => Promise<boolean>;
-}> = ({ item, sourceLabel, busy, onView, onChat, onRename }) => {
+    /** Owned, shareable rows only. */
+    onShare?: () => void;
+    /** Rows someone shared with you: who, and a way to drop it from your list. */
+    sharedLabel?: string;
+    onRemoveShared?: () => void;
+}> = ({ item, sourceLabel, busy, onView, onChat, onRename, onShare, sharedLabel, onRemoveShared }) => {
+    const isShared = Boolean(sharedLabel);
     const [isRenaming, setIsRenaming] = useState(false);
     const [draft, setDraft] = useState(item.name);
     const [isSaving, setIsSaving] = useState(false);
@@ -654,7 +668,7 @@ const ArtifactLibraryRow: React.FC<{
                 ) : (
                     <div className="flex items-center gap-1 min-w-0">
                         <p className="truncate text-[13px] font-medium" style={{ color: 'var(--text-primary)' }} title={item.name}>{item.name}</p>
-                        <button
+                        {!isShared && <button
                             type="button"
                             aria-label={'Rename ' + item.name}
                             title="Rename (applies to all versions)"
@@ -663,10 +677,10 @@ const ArtifactLibraryRow: React.FC<{
                             style={{ color: 'var(--text-muted)' }}
                         >
                             <IconPencil size={13} />
-                        </button>
+                        </button>}
                     </div>
                 )}
-                <p className="truncate text-[12px] mt-0.5" style={{ color: 'var(--text-muted)' }}>{item.nuiType} · v{item.artifact.version}{item.versions.length > 1 ? ` · ${item.versions.length} versions` : ''}{sourceLabel ? ` · ${sourceLabel}` : ''}</p>
+                <p className="truncate text-[12px] mt-0.5" style={{ color: 'var(--text-muted)' }} title={isShared && item.artifact.shareMessage ? item.artifact.shareMessage : undefined}>{item.nuiType} · v{item.artifact.version}{item.versions.length > 1 ? ` · ${item.versions.length} versions` : ''}{isShared ? ` · ${sharedLabel}` : sourceLabel ? ` · ${sourceLabel}` : ''}</p>
             </div>
             {createdLabel && (
                 <time dateTime={createdLabel.iso} title={createdLabel.title} data-new-ui-artifact-created="true" className="flex-shrink-0 w-[92px] text-right leading-tight">
@@ -674,8 +688,11 @@ const ArtifactLibraryRow: React.FC<{
                     {createdLabel.time && <span className="block text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>{createdLabel.time}</span>}
                 </time>
             )}
+            {onShare && <button type="button" disabled={busy} onClick={onShare} aria-label={'Share ' + item.name} title="Share" className="inline-flex items-center justify-center h-8 w-8 rounded-[7px] border disabled:opacity-60" style={buttonStyle}><IconShare size={14} /></button>}
             <button type="button" disabled={busy} onClick={onView} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-[7px] text-[12px] border disabled:opacity-60" style={buttonStyle}>{busy ? <IconLoader2 size={14} className="motion-safe:animate-spin motion-reduce:animate-none" /> : <IconEye size={14} />} View</button>
-            <button type="button" disabled={busy} onClick={onChat} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-[7px] text-[12px] disabled:opacity-40" style={{ color: 'var(--accent-fg)', backgroundColor: 'var(--accent)' }}><IconArrowUpRight size={14} /> Chat</button>
+            {isShared
+                ? onRemoveShared && <button type="button" disabled={busy} onClick={onRemoveShared} aria-label={'Remove ' + item.name + ' from your Library'} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-[7px] text-[12px] border disabled:opacity-60" style={buttonStyle}><IconX size={14} /> Remove</button>
+                : <button type="button" disabled={busy} onClick={onChat} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-[7px] text-[12px] disabled:opacity-40" style={{ color: 'var(--accent-fg)', backgroundColor: 'var(--accent)' }}><IconArrowUpRight size={14} /> Chat</button>}
         </div>
     );
 };
@@ -704,6 +721,9 @@ export const NewLibraryView: React.FC = () => {
     const [artifactsLoading, setArtifactsLoading] = useState(false);
     const [viewLoadingKey, setViewLoadingKey] = useState<string | null>(null);
     const [previewArtifact, setPreviewArtifact] = useState<ArtifactLibraryItem | null>(null);
+    const [shareArtifactItem, setShareArtifactItem] = useState<ArtifactLibraryItem | null>(null);
+    const [artifactScope, setArtifactScope] = useState<'mine' | 'shared'>('mine');
+    const [removeSharedTarget, setRemoveSharedTarget] = useState<ArtifactLibraryItem | null>(null);
     const artifactOpenFrameRef = useRef<number | null>(null);
     const requestArtifactPanelOpen = useCallback((artifactIndex: number) => {
         if (artifactOpenFrameRef.current !== null) window.cancelAnimationFrame(artifactOpenFrameRef.current);
@@ -730,7 +750,12 @@ export const NewLibraryView: React.FC = () => {
         const all = selectedConversation ? [selectedConversation, ...conversations] : conversations;
         return Array.from(new Map(all.map((conversation) => [conversation.id, conversation])).values());
     }, [selectedConversation, conversations]);
-    const artifactItems = useMemo(() => buildArtifactLibraryItems(savedArtifacts, artifactConversations), [savedArtifacts, artifactConversations]);
+    const allArtifactItems = useMemo(() => buildArtifactLibraryItems(savedArtifacts, artifactConversations), [savedArtifacts, artifactConversations]);
+    const sharedArtifactCount = useMemo(() => allArtifactItems.filter((item) => !isOwnArtifact(item.artifact)).length, [allArtifactItems]);
+    const artifactItems = useMemo(
+        () => allArtifactItems.filter((item) => (artifactScope === 'shared') !== isOwnArtifact(item.artifact)),
+        [allArtifactItems, artifactScope],
+    );
 
     // Pagination
     const [pageIndex, setPageIndex] = useState(0);
@@ -757,6 +782,17 @@ export const NewLibraryView: React.FC = () => {
 
     // Search
     const [search, setSearch] = useState('');
+    // Word / Excel / PowerPoint docs live in the docs service but show up here as your own artifacts.
+    const docsEnabled = isDocsEditorEnabled(featureFlags);
+    const libraryDocs = useLibraryDocs(docsEnabled);
+    const artifactEntries = useMemo(
+        () => mergeDocsIntoArtifacts(
+            artifactItems,
+            docsEnabled && artifactScope === 'mine' ? libraryDocs.docs ?? [] : [],
+            (item) => (item.created ? { ms: item.created.ms, exact: item.created.hasTime } : undefined),
+        ),
+        [artifactItems, docsEnabled, artifactScope, libraryDocs.docs],
+    );
     const [committedSearch, setCommittedSearch] = useState('');
     useDebouncedSearchTracking(committedSearch, 'Library Searched', undefined, 0);
     const searchRef = useRef<HTMLInputElement>(null);
@@ -1008,7 +1044,7 @@ export const NewLibraryView: React.FC = () => {
     const hydrateArtifactItem = useCallback(async (item: ArtifactLibraryItem) => {
         const lookupKey = item.artifact.key || item.artifact.artifactId;
         if (item.hasContent || !lookupKey) return item;
-        const result = await getArtifact(lookupKey);
+        const result = await getArtifact(lookupKey, artifactReadOwner(item.artifact));
         if (!result.success || !result.data) return item;
         return hydrateArtifactLibraryItem(item, result.data, artifactConversations);
     }, [artifactConversations]);
@@ -1028,6 +1064,31 @@ export const NewLibraryView: React.FC = () => {
             setViewLoadingKey(null);
         }
     }, [hydrateArtifactItem]);
+
+    const confirmRemoveShared = useCallback(async () => {
+        const item = removeSharedTarget;
+        setRemoveSharedTarget(null);
+        if (!item) return;
+        const owner = item.artifact.sharedBy;
+        const lineage = item.artifact.lineageId;
+        if (!item.artifact.live || !owner || !lineage) {
+            toast.error('Unable to remove this artifact');
+            return;
+        }
+        const result = await removeSharedArtifact(owner, lineage);
+        if (!result?.success) {
+            toast.error(result?.message || 'Unable to remove this artifact');
+            return;
+        }
+        const removed = new Set(item.versions.map((version) => version.artifact.key));
+        dispatch({
+            field: 'artifacts',
+            value: (Array.isArray(savedArtifacts) ? savedArtifacts : []).filter(
+                (entry: any) => !(entry?.sharedBy === owner && entry?.live && removed.has(entry?.key)),
+            ),
+        });
+        toast.success('Removed from your Library');
+    }, [dispatch, removeSharedTarget, savedArtifacts]);
 
     const handleChatArtifact = useCallback(async (item: ArtifactLibraryItem) => {
         setViewLoadingKey(item.stableKey);
@@ -1335,7 +1396,7 @@ export const NewLibraryView: React.FC = () => {
                     <InfoTooltip
                         ariaLabel="About the library"
                         maxWidth={360}
-                        text="Your library contains files you have uploaded for use in conversations and artifacts generated in your chats. Switch between Files and Artifacts to browse each collection."
+                        text="Your library contains files you have uploaded for use in conversations, artifacts generated in your chats, and Word, Excel and PowerPoint files you edit in Amplify. Switch between Files and Artifacts to browse each collection."
                     />
                 </div>
 
@@ -1441,20 +1502,47 @@ export const NewLibraryView: React.FC = () => {
 
             {libraryMode === 'artifacts' ? (
                 <div className="flex-1 overflow-y-auto p-4 md:p-6" data-new-ui-artifact-library="true">
-                    <div className="flex items-center justify-between mb-3">
-                        <div>
-                            <h2 className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>Generated artifacts</h2>
-                            <p className="text-[12px] mt-1" style={{ color: 'var(--text-muted)' }}>Artifacts created in your conversations, newest first.</p>
+                    <div className="flex items-center justify-between gap-3 mb-3">
+                        <div className="min-w-0">
+                            <h2 className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>{artifactScope === 'shared' ? 'Shared with me' : 'Generated artifacts'}</h2>
+                            <p className="text-[12px] mt-1" style={{ color: 'var(--text-muted)' }}>{artifactScope === 'shared' ? 'Artifacts others shared with you. They update when the owner edits them.' : docsEnabled ? 'Artifacts from your conversations and Word, Excel and PowerPoint files you edit here, newest first.' : 'Artifacts created in your conversations, newest first.'}</p>
                         </div>
-                        <button type="button" aria-label="Refresh artifacts" title="Refresh artifacts" onClick={handleRefreshArtifacts} className="h-8 w-8 rounded-[7px] flex items-center justify-center" style={{ color: 'var(--text-muted)' }}><IconRefresh size={15} /></button>
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                            <div role="tablist" aria-label="Artifact scope" className="flex items-center gap-0.5 rounded-[8px] border p-0.5" style={{ borderColor: 'var(--border-subtle)' }}>
+                                <button type="button" role="tab" aria-selected={artifactScope === 'mine'} onClick={() => setArtifactScope('mine')} className="h-[26px] px-2.5 rounded-[6px] text-[12px]" style={{ backgroundColor: artifactScope === 'mine' ? 'var(--bg-active)' : 'transparent', color: 'var(--text-secondary)' }}>Mine</button>
+                                <button type="button" role="tab" aria-selected={artifactScope === 'shared'} onClick={() => setArtifactScope('shared')} className="h-[26px] px-2.5 rounded-[6px] text-[12px]" style={{ backgroundColor: artifactScope === 'shared' ? 'var(--bg-active)' : 'transparent', color: 'var(--text-secondary)' }}>Shared with me{sharedArtifactCount ? ` (${sharedArtifactCount})` : ''}</button>
+                            </div>
+                            {docsEnabled && artifactScope === 'mine' && (
+                                <NewDocButtons busy={libraryDocs.busy} onUpload={(file) => void libraryDocs.upload(file)} onNew={(kind) => void libraryDocs.createBlank(kind)} />
+                            )}
+                            <button type="button" aria-label="Refresh artifacts" title="Refresh artifacts" onClick={() => { handleRefreshArtifacts(); void libraryDocs.refresh(); }} className="h-8 w-8 rounded-[7px] flex items-center justify-center" style={{ color: 'var(--text-muted)' }}><IconRefresh size={15} /></button>
+                        </div>
                     </div>
                     {artifactsLoading ? (
                         <div className="flex items-center justify-center py-20 text-[13px]" style={{ color: 'var(--text-muted)' }}><IconLoader2 size={16} className="motion-safe:animate-spin motion-reduce:animate-none mr-2" /> Loading artifacts…</div>
-                    ) : artifactItems.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-20 text-center"><IconLibrary size={30} style={{ color: 'var(--text-muted)', opacity: .45 }} /><p className="mt-3 text-[13px]" style={{ color: 'var(--text-secondary)' }}>No generated artifacts yet</p><p className="text-[12px] mt-1" style={{ color: 'var(--text-muted)' }}>Create an artifact in a chat and it will appear here.</p></div>
+                    ) : artifactEntries.length === 0 ? (
+                        artifactScope === 'shared'
+                            ? <div className="flex flex-col items-center justify-center py-20 text-center"><IconShare size={30} style={{ color: 'var(--text-muted)', opacity: .45 }} /><p className="mt-3 text-[13px]" style={{ color: 'var(--text-secondary)' }}>Nothing shared with you yet</p><p className="text-[12px] mt-1" style={{ color: 'var(--text-muted)' }}>When someone shares an artifact with you, it will appear here.</p></div>
+                            : <div className="flex flex-col items-center justify-center py-20 text-center"><IconLibrary size={30} style={{ color: 'var(--text-muted)', opacity: .45 }} /><p className="mt-3 text-[13px]" style={{ color: 'var(--text-secondary)' }}>No generated artifacts yet</p><p className="text-[12px] mt-1" style={{ color: 'var(--text-muted)' }}>{docsEnabled ? 'Create an artifact in a chat, or upload or start a Word, Excel or PowerPoint file.' : 'Create an artifact in a chat and it will appear here.'}</p></div>
                     ) : (
                         <div className="flex flex-col gap-2">
-                            {artifactItems.map((item) => (
+                            {docsEnabled && libraryDocs.error && artifactScope === 'mine' && (
+                                <div className="text-[12px] p-3 rounded-[8px] border" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
+                                    Couldn&apos;t load your Word, Excel and PowerPoint files: {libraryDocs.error}{' '}
+                                    <button type="button" className="underline" onClick={() => void libraryDocs.refresh()}>Try again</button>
+                                </div>
+                            )}
+                            {artifactEntries.map((entry) => {
+                                if (entry.kind === 'doc') return (
+                                <DocLibraryRow
+                                    key={'doc:' + entry.doc.docId}
+                                    doc={entry.doc}
+                                    onRename={(name) => libraryDocs.rename(entry.doc, name)}
+                                    onDelete={() => void libraryDocs.remove(entry.doc)}
+                                />
+                                );
+                                const item = entry.item;
+                                return (
                                 <ArtifactLibraryRow
                                     key={item.stableKey}
                                     item={item}
@@ -1463,8 +1551,12 @@ export const NewLibraryView: React.FC = () => {
                                     onView={() => void handleViewArtifact(item)}
                                     onChat={() => void handleChatArtifact(item)}
                                     onRename={(name) => handleRenameArtifact(item, name)}
+                                    onShare={canShareArtifact(item) ? () => setShareArtifactItem(item) : undefined}
+                                    sharedLabel={isOwnArtifact(item.artifact) ? undefined : sharedByLabel(item)}
+                                    onRemoveShared={item.artifact.live ? () => setRemoveSharedTarget(item) : undefined}
                                 />
-                            ))}
+                                );
+                            })}
                         </div>
                     )}
                 </div>
@@ -1663,10 +1755,27 @@ export const NewLibraryView: React.FC = () => {
                 <ArtifactPreviewModal
                     item={previewArtifact}
                     onClose={() => setPreviewArtifact(null)}
-                    onOpenChat={(shown) => void handleChatArtifact(shown)}
+                    onOpenChat={isOwnArtifact(previewArtifact.artifact) ? (shown) => void handleChatArtifact(shown) : undefined}
                     loadVersion={hydrateArtifactItem}
+                    onShare={canShareArtifact(previewArtifact) ? () => setShareArtifactItem(previewArtifact) : undefined}
+                    sharedLabel={isOwnArtifact(previewArtifact.artifact) ? undefined : sharedByLabel(previewArtifact)}
                 />
             )}
+            {shareArtifactItem && (
+                <ArtifactShareModal
+                    item={shareArtifactItem}
+                    onClose={() => setShareArtifactItem(null)}
+                    onShared={() => void refreshArtifacts()}
+                />
+            )}
+            <ConfirmDialog
+                isOpen={!!removeSharedTarget}
+                title="Remove shared artifact?"
+                confirmLabel="Remove"
+                message={<>Remove <strong>{removeSharedTarget?.name}</strong> from your Library? You’ll lose access until the owner shares it with you again.</>}
+                onConfirm={() => void confirmRemoveShared()}
+                onCancel={() => setRemoveSharedTarget(null)}
+            />
             <ConfirmDialog
                 isOpen={!!deleteTarget}
                 title="Delete file?"

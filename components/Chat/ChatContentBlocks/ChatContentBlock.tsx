@@ -48,6 +48,10 @@ import { DateToggle } from "@/components/ReusableComponents/DateToggle";
 import { MCPToolResultBlock } from "./MCPToolResultBlock";
 import { JupyterNotebookBlock } from "./JupyterNotebookBlock";
 import { initialRenderedContent, shouldRemountContent } from "./contentBlockRenderKey";
+import { DocEditsBlock } from "@/components/NewUI/docs/DocEditsBlock";
+import { DOC_EDITS_LANG } from "@/components/NewUI/docs/docEdits";
+import { SHEET_EDITS_LANG } from "@/components/NewUI/docs/sheets/sheetEdits";
+import { SLIDE_EDITS_LANG } from "@/components/NewUI/docs/slides/slideEdits";
 
 
 
@@ -344,6 +348,17 @@ const ChatContentBlock: React.FC<Props> = (
                         // featureFlags loads.  Generation is still guarded inside the component
                         // (message.data.artifactStatus check) so history never re-triggers.
                         return (<AutoArtifactsBlock content={String(children)} ready={!messageIsStreaming} message={message}/>);
+                    case DOC_EDITS_LANG:
+                        // Edits the AI proposes for the doc open next to the chat. Always
+                        // rendered as a card (the card itself says if the editor is off),
+                        // so the JSON never flashes as a raw code block.
+                        return (<DocEditsBlock content={String(children)} ready={!messageIsStreaming} />);
+                    case SHEET_EDITS_LANG:
+                        // The same card for cell edits to a spreadsheet open next to the chat.
+                        return (<DocEditsBlock kind="xlsx" content={String(children)} ready={!messageIsStreaming} />);
+                    case SLIDE_EDITS_LANG:
+                        // And for slide edits to a presentation open next to the chat.
+                        return (<DocEditsBlock kind="pptx" content={String(children)} ready={!messageIsStreaming} />);
                     case 'assistant':
                         return (<AssistantBlock definition={String(children)}/>);
                     case 'toggle':

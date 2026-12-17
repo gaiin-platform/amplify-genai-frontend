@@ -38,7 +38,11 @@ export function normalizeArtifactName(raw: string): string {
 const isRecord = (value: unknown): value is Record<string, any> =>
   Boolean(value && typeof value === 'object' && !Array.isArray(value));
 
-/** The saved-artifact key for one chat version, or undefined if it was never saved. */
+/**
+ * The saved-artifact key for one chat version, or undefined if it was never saved.
+ * Only your own records: something shared with you can carry the same name, date and
+ * version, and its key would rename one of your records or nothing at all.
+ */
 export function findSavedArtifactKey(
   savedArtifacts: unknown,
   ref: ArtifactVersionRef,
@@ -47,6 +51,7 @@ export function findSavedArtifactKey(
   const entry = savedArtifacts.find(
     (candidate) =>
       isRecord(candidate) &&
+      !candidate.sharedBy &&
       typeof candidate.key === 'string' &&
       candidate.name === ref.name &&
       candidate.createdAt === ref.createdAt &&
@@ -95,8 +100,9 @@ export function applyRenameToSavedArtifacts(
 ): any[] {
   if (!Array.isArray(savedArtifacts)) return [];
   const renamed = new Set(keys);
+  // The server renames only your own records; a share with the same key keeps its name
   return savedArtifacts.map((entry) =>
-    isRecord(entry) && renamed.has(entry.key) ? { ...entry, name } : entry,
+    isRecord(entry) && !entry.sharedBy && renamed.has(entry.key) ? { ...entry, name } : entry,
   );
 }
 
