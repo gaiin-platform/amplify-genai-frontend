@@ -2,7 +2,6 @@ import {
     IconEdit,
     IconCopy,
     IconCheck,
-    IconApiApp,
     IconMessage2,
     IconTrash,
     IconX,
@@ -164,9 +163,6 @@ export const PromptComponent = ({ prompt }: Props) => {
     const getIcon = (prompt: Prompt) => {
         if (prompt.data && prompt.data.assistant) {
             return (<IconRobot size={18} />);
-        }
-        else if (prompt.type === "automation") {
-            return (<IconApiApp size={18} />);
         }
         else {
             return (<IconMessage2 size={18} />);

@@ -69,28 +69,12 @@ export const PromptModal: FC<Props> = ({ prompt, onCancel, onSave, onUpdatePromp
         || rootPrompts[0];
   }
 
-  let initialCode = prompt.data?.code ? "const workflow = " + prompt.data.code :  '//@START_WORKFLOW\n' +
-      'const workflow = async (fnlibs) => {\n' +
-      '     \n' +
-      '    try {\n' +
-      '        fnlibs.tellUser("Executing the generated workflow...");\n' +
-      '        let value = {type:"table", data:null}; // Initialize value\n' +
-      '' +
-      '        return value;\n' +
-      '    }\n' +
-      '    catch(e){\n' +
-      '       throw e;\n' +
-      '    }\n' +
-      '};//@\n' +
-      '\n';
-
   let cTags = (prompt.data && prompt.data.conversationTags)? prompt.data.conversationTags.join(",") : "";
 
   const [rootPrompt, setRootPrompt] = useState<Prompt>(workflowRoot);
   const [name, setName] = useState(prompt.name);
   const [description, setDescription] = useState(prompt.description);
   const [content, setContent] = useState(prompt.content);
-  const [code, setCode] = useState(initialCode);
   const [conversationTags, setConversationTags] = useState(cTags);
   const [variableOptions, setVariableOptions] = useState(getVariableOptions(content));
   const [requiredTags, setRequiredTags] = useState(prompt.data?.requiredTags?.join(",") || "");
@@ -245,7 +229,7 @@ export const PromptModal: FC<Props> = ({ prompt, onCancel, onSave, onUpdatePromp
               rows={3}
             />
 
-            {selectedTemplate !== MessageType.ROOT && selectedTemplate !== MessageType.AUTOMATION &&
+            {selectedTemplate !== MessageType.ROOT &&
                 selectedTemplate !== MessageType.FOLLOW_UP && selectedTemplate !== MessageType.PREFIX_PROMPT && (
                 <>
                 <div className="mt-6 text-sm font-bold text-black dark:text-neutral-200">
@@ -470,7 +454,8 @@ export const PromptModal: FC<Props> = ({ prompt, onCancel, onSave, onUpdatePromp
                     </div>
                 )}
 
-              {featureFlags.workflowCreate && (
+              {/* Legacy: the automation runner was removed. Only shown for existing automation templates so they can be converted. */}
+              {selectedTemplate === MessageType.AUTOMATION && (
               <div className="ml-2 inline-flex items-center cursor-pointer text-neutral-900 dark:text-neutral-100">
                 <input
                     type="radio"
@@ -482,7 +467,7 @@ export const PromptModal: FC<Props> = ({ prompt, onCancel, onSave, onUpdatePromp
                     onChange={() => setSelectedTemplate(MessageType.AUTOMATION)}
                 />
                 <label className="ml-2">
-                  Automation Template
+                  Automation Template (legacy, runs as a prompt)
                 </label>
               </div>
               )}

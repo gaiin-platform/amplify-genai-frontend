@@ -24,7 +24,7 @@ b. Assistants / Custom Instructions: Each chat can have a set of "custom instruc
 
 c. Follow-up Buttons. A follow-up button is a special template that shows up when you mouse over a response. These buttons make it easier to create actions that are designed for specific types of conversations. The follow-up button has a "tag" that must be on the conversation for it to show up. Only chats with these tags will display the follow-up button. So, if you want to have a "Lesson Planner" application, you can have a starting "Create Lesson Plan" prompt that adds a "lesson-planner" tag to the chat. Then, you can create follow-up buttons that are based on the "lesson-planner" tag. For example, you could have a "Create Quiz" follow-up button that is a prompt template to create a quiz based on the lesson plan.
 
-d. Automations. These are advanced templates that execute Javascript to perform more complex capabilities. This is similar to ChatGPT Advanced Data Analysis or Code Interpreter. You may use automations that are given to you. To create your own automations, you must request access to the features from the team.
+d. Automations. These are a legacy template type. They no longer execute Javascript; an existing automation template runs like a regular prompt template. For multi-step logic, use Assistant Workflows instead.
 
 The center pane will either display the Marketplace or the Chat pane. If you create a new chat, it will show up here.
 

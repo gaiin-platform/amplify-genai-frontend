@@ -4,7 +4,6 @@ import {
     IconShare,
     IconRobot,
     IconArrowBack,
-    IconApiApp,
     IconAlignBoxBottomCenter,
     IconJetpack,
     IconChartArcs3,
@@ -361,8 +360,6 @@ export const Market = ({items}: Props) => {
         switch (item.type) {
             case MarketItemType.ASSISTANT:
                 return <IconRobot size={size}/>;
-            case MarketItemType.AUTOMATION:
-                return <IconApiApp size={size}/>;
             case MarketItemType.COLLECTION:
                 return <IconTournament size={size}/>;
             case MarketItemType.PROMPT:

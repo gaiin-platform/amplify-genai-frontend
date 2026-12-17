@@ -105,13 +105,10 @@ export const PromptTemplateDialog: React.FC<PromptTemplateDialogProps> = ({
   ) => {
     const template = prompt.content || '';
 
-    // Same rule as Chat.tsx#handleSubmit: don't inline document text when this is
-    // a workflow, or when the documents are already uploaded (they travel as
-    // dataSources instead of being pasted into the prompt body).
-    const doWorkflow = prompt.type === 'automation';
-    const fillInDocuments = !(
-      doWorkflow || (documents && documents.some((doc) => doc.key))
-    );
+    // Same rule as Chat.tsx#handleSubmit: don't inline document text when the
+    // documents are already uploaded (they travel as dataSources instead of being
+    // pasted into the prompt body). Legacy "automation" templates behave as prompts.
+    const fillInDocuments = !(documents && documents.some((doc) => doc.key));
 
     const content = fillInTemplate(
       template,

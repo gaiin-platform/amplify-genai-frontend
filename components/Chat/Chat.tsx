@@ -39,7 +39,7 @@ import {ModelSelect} from './ModelSelect';
 import {SystemPrompt} from './SystemPrompt';
 import {MemoizedChatMessage} from './MemoizedChatMessage';
 import {VariableModal} from "@/components/Chat/VariableModal";
-import {parseEditableVariables} from "@/utils/app/prompts";
+import {getTemplateMessageType, parseEditableVariables} from "@/utils/app/prompts";
 import {v4 as uuidv4} from 'uuid';
 import {fillInTemplate} from "@/utils/app/prompts";
 import {DefaultModels, Model} from "@/types/model";
@@ -816,10 +816,9 @@ export const Chat = memo(({stopConversationRef, newUi = false}: Props) => {
                 let template = templateData?.content;
                 const variables = parseEditableVariables(template);
 
-                const doWorkflow = templateData.type === "automation";
-
-                const fillInDocuments = !(doWorkflow ||
-                    (documents && documents?.some((doc) => doc.key)));
+                // "automation" templates are legacy (their JS runner was removed) and
+                // are handled as normal prompts.
+                const fillInDocuments = !(documents && documents?.some((doc) => doc.key));
 
                 const newContent = fillInTemplate(template || "", variables, updatedVariables, documents, fillInDocuments);
 
@@ -849,7 +848,7 @@ export const Chat = memo(({stopConversationRef, newUi = false}: Props) => {
                     role: 'user',
                     content: newContent,
                     data: {templateData: templateData},
-                    type: templateData?.type || MessageType.PROMPT,
+                    type: getTemplateMessageType(templateData?.type) as MessageType,
                     label: label
                 });
 

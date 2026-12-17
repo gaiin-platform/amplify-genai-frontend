@@ -101,7 +101,6 @@ export const startConversationWithTemplate = (
         p?.data?.conversationTags ?? [];
 
     let tags: string[] = [...getPromptTags(rootPromptObj), ...getPromptTags(prompt)];
-    if (prompt.type === 'automation') tags.push('automation');
     if (prompt.type === MessageType.PREFIX_PROMPT) {
         tags = [...tags, ...(prompt.data?.requiredTags || [])];
     }
