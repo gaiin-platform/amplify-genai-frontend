@@ -23,6 +23,7 @@ const chatSanitizeSchema = {
 import LatexBlock from "./LatexBlock";
 import ExpansionComponent from "@/components/Chat/ExpansionComponent";
 import {CodeBlock} from "@/components/Markdown/CodeBlock";
+import {useStableCodeRenderer} from "@/components/Markdown/useStableCodeRenderer";
 import {Conversation, Message} from "@/types/chat";
 import Mermaid from "@/components/Chat/ChatContentBlocks/MermaidBlock";
 import VegaVis from "@/components/Chat/ChatContentBlocks/VegaVisBlock";
@@ -30,7 +31,8 @@ import AssistantBlock from "@/components/Chat/ChatContentBlocks/AssistantBlock";
 import {usePromptFinderService} from "@/hooks/usePromptFinderService";
 import {parsePartialJson} from "@/utils/app/data";
 import AutonomousBlock from "@/components/Chat/ChatContentBlocks/AutonomousBlock";
-import {useContext, useEffect, useRef, useState, useCallback} from "react";
+import {useContext, useEffect, useRef, useState, useMemo} from "react";
+import {hasLatex, processLatex} from "./latexPreprocess";
 import HomeContext from "@/components/Home/home.context";
 import OpBlock from "@/components/Chat/ChatContentBlocks/OpBlock";
 import ApiKeyBlock from "./ApiKeyBlock";
@@ -45,6 +47,7 @@ import InvokeBlock from '@/components/Chat/ChatContentBlocks/InvokeBlock';
 import { DateToggle } from "@/components/ReusableComponents/DateToggle";
 import { MCPToolResultBlock } from "./MCPToolResultBlock";
 import { JupyterNotebookBlock } from "./JupyterNotebookBlock";
+import { initialRenderedContent, shouldRemountContent } from "./contentBlockRenderKey";
 
 
 
@@ -106,6 +109,7 @@ const ChatContentBlock: React.FC<Props> = (
     } = useContext(HomeContext);
 
     const {getOutputTransformers} = usePromptFinderService();
+    const stabilizeCode = useStableCodeRenderer();
 
     const transformMessageContent = (conversation:Conversation, message:Message) => {
         try {
@@ -124,14 +128,6 @@ const ChatContentBlock: React.FC<Props> = (
 
     const isLast = messageIndex == (selectedConversation?.messages?.length ?? 0) - 1;
 
-    // Check if content contains LaTeX
-    const hasLatex = useCallback((content: string) => {
-        // More precise LaTeX detection that avoids code blocks
-        const codeBlockRegex = /```[\s\S]*?```|`[^`]*`/g;
-        const contentWithoutCode = content.replace(codeBlockRegex, '');
-        return /\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^\s$](?:[^$]*[^\s$])?\$/.test(contentWithoutCode);
-    }, []);
-
     // Debounced LaTeX processing to reduce jitter during streaming - only for LaTeX content
     const [debouncedContent, setDebouncedContent] = useState(transformedMessageContent);
     
@@ -148,60 +144,10 @@ const ChatContentBlock: React.FC<Props> = (
         }, 100); // 100ms debounce only for LaTeX content
 
         return () => clearTimeout(timer);
-    }, [transformedMessageContent, messageIsStreaming, isLast, hasLatex]);
+    }, [transformedMessageContent, messageIsStreaming, isLast]);
 
-    // Memoized LaTeX processing function
-    const processLatex = useCallback((content: string) => {
-        // Store code blocks temporarily to avoid processing them
-        const codeBlocks: string[] = [];
-        const codeBlockPlaceholders: string[] = [];
-        
-        // Replace code blocks with placeholders
-        let processed = content.replace(/```[\s\S]*?```/g, (match, offset) => {
-            const placeholder = `__CODE_BLOCK_${codeBlocks.length}__`;
-            codeBlocks.push(match);
-            codeBlockPlaceholders.push(placeholder);
-            return placeholder;
-        });
-        
-        // Replace inline code with placeholders
-        processed = processed.replace(/`[^`]*`/g, (match, offset) => {
-            const placeholder = `__INLINE_CODE_${codeBlocks.length}__`;
-            codeBlocks.push(match);
-            codeBlockPlaceholders.push(placeholder);
-            return placeholder;
-        });
-        
-        // Replace display math $$...$$ with placeholder
-        processed = processed.replace(/\$\$(.*?)\$\$/g, (match, latex) => {
-            return `<math-display>${latex}</math-display>`;
-        });
-        
-        // Replace LaTeX display math \[ ... \] with placeholder
-        processed = processed.replace(/\\\[([\s\S]*?)\\\]/g, (match, latex) => {
-            return `<math-display>${latex}</math-display>`;
-        });
-        
-        // Replace LaTeX inline math \( ... \) with placeholder
-        processed = processed.replace(/\\\(([\s\S]*?)\\\)/g, (match, latex) => {
-            return `<math-inline>${latex}</math-inline>`;
-        });
-
-        // Replace single-dollar inline math $...$ with placeholder, skipping plain dollar amounts
-        processed = processed.replace(/\$([^\s$](?:[^$]*[^\s$])?)\$/g, (match, latex) => {
-            if (/^[\d.,]+$/.test(latex)) return match;
-            return `<math-inline>${latex}</math-inline>`;
-        });
-
-        // Restore code blocks
-        codeBlockPlaceholders.forEach((placeholder, index) => {
-            processed = processed.replace(placeholder, codeBlocks[index]);
-        });
-        
-        return processed;
-    }, []);
-
-    const finalContent = processLatex(debouncedContent);
+    // Re-renders caused by context changes reuse the result while the text is unchanged
+    const finalContent = useMemo(() => processLatex(debouncedContent), [debouncedContent]);
 
     const promptbarRef = useRef(showPromptbar);
 
@@ -231,7 +177,7 @@ const ChatContentBlock: React.FC<Props> = (
  
   // Add local state to trigger re-render but use more stable key
   const [renderKey, setRenderKey] = useState(0);
-  const [lastRenderContent, setLastRenderContent] = useState("");
+  const [lastRenderContent, setLastRenderContent] = useState(() => initialRenderedContent(finalContent, messageIsStreaming));
 
   useEffect(() => {
       const handleReRenderEvent = () => {
@@ -247,7 +193,7 @@ const ChatContentBlock: React.FC<Props> = (
 
   // Only update render key when content significantly changes (not during streaming jitter)
   useEffect(() => {
-      if (!messageIsStreaming && finalContent !== lastRenderContent) {
+      if (shouldRemountContent(finalContent, messageIsStreaming, lastRenderContent)) {
           setLastRenderContent(finalContent);
           setRenderKey(prev => prev + 1);
       }
@@ -268,7 +214,7 @@ const ChatContentBlock: React.FC<Props> = (
     // @ts-ignore
     rehypePlugins={[rehypeRaw, [rehypeSanitize, chatSanitizeSchema], rehypeDarkModeStyles]}
     //onMouseUp={handleTextHighlight}
-    components={{
+    components={stabilizeCode({
         // @ts-ignore
         Mermaid,
         // Math components for LaTeX rendering
@@ -466,7 +412,6 @@ const ChatContentBlock: React.FC<Props> = (
 
             return !inline ? (
                 <CodeBlock
-                    key={Math.random()}
                     language={(match && match[1]) || ''}
                     value={String(children).replace(/\n$/, '')}
                     {...props}
@@ -501,7 +446,7 @@ const ChatContentBlock: React.FC<Props> = (
                 </td>
             );
         },
-    }}
+    })}
 >
     {`${finalContent}${
         messageIsStreaming && !document.querySelector('.highlight-pulse') && 

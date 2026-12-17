@@ -22,7 +22,7 @@ import {
 import {useTranslation} from 'next-i18next';
 
 import { deleteConversationCleanUp, saveConversations} from '@/utils/app/conversation';
-import {throttle} from '@/utils/data/throttle';
+import {useLatestThrottle} from '@/hooks/useLatestThrottle';
 
 import {Conversation, DataSource, Message, MessageType, newMessage} from '@/types/chat';
 import {Plugin} from '@/types/plugin';
@@ -64,6 +64,7 @@ import { PromptHighlightedText } from './PromptHighlightedText';
 import { getSettings } from '@/utils/app/settings';
 import { useStableFeatureFlags } from '@/components/NewUI/shared/useStableFeatureFlags';
 import { isDeploymentFeatureAvailable } from '@/components/NewUI/shared/deploymentFeaturePolicy';
+import { ConfirmDialog } from '@/components/NewUI/shared/ConfirmDialog';
 import { checkAvailableModelId, filterModels } from '@/utils/app/models';
 import { promptForData } from '@/utils/app/llm';
 import cloneDeep from 'lodash/cloneDeep';
@@ -79,10 +80,15 @@ import { Assistant } from '@/types/assistant';
 
 interface Props {
     stopConversationRef: MutableRefObject<boolean>;
+    /** Set only by the new UI shell. Unset means classic, which owns the plugin selector. */
+    newUi?: boolean;
 }
 
 
-export const Chat = memo(({stopConversationRef}: Props) => {
+const EDIT_SAVE_COPY_MESSAGE = "Would you like to save a copy of the conversation with the original messages before finalizing your edits? Once the changes are applied, any messages following the edited one will be removed and resubmitted to the model, effectively updating and overwriting the conversation.";
+
+export const Chat = memo(({stopConversationRef, newUi = false}: Props) => {
+        const classicUi = !newUi;
         const {t} = useTranslation('chat');
         const stableFeatureFlags = useStableFeatureFlags();
         const highlighterAvailable = isDeploymentFeatureAvailable(stableFeatureFlags as any, 'promptHighlighter');
@@ -284,7 +290,7 @@ export const Chat = memo(({stopConversationRef}: Props) => {
             return chat_button_blue_color;
         };
 
-        const [showOnEditMessagePrompt, setShowOnEditMessagePrompt] = useState< {editedMessage: Message, index: number}| null>(null);
+        const [showOnEditMessagePrompt, setShowOnEditMessagePrompt] = useState< {editedMessage: Message, index: number, previousMessage?: Message}| null>(null);
         const [showTempEdit, setShowTempEdit] = useState(false);
         const [showLengthEdit, setShowLengthEdit] = useState(false);
 
@@ -345,10 +351,9 @@ export const Chat = memo(({stopConversationRef}: Props) => {
         };
 
         const [isIntegrationsOpen, setIsIntegrationsOpen] = useState<boolean>(false);
-        const [selectedConversationState, setSelectedConversationState] = useState<Conversation | undefined>(selectedConversation);
+        const selectedConversationState = selectedConversation;
 
         useEffect(() => {
-            setSelectedConversationState(selectedConversation);
             // Only sync the conversation model to selectedModelId when the active assistant
             // does NOT enforce a model — otherwise the assistant's enforced model takes priority.
             const enforcedAstModel = availableAstModelId(selectedAssistant?.definition?.data?.model);
@@ -419,7 +424,7 @@ export const Chat = memo(({stopConversationRef}: Props) => {
                 // Re-derive on server flag changes. Feature plugin options are always
                 // normalized off for permanently removed user controls.
                 if (!plugins || featureFlags.smartMessages !== undefined) {
-                    setPlugins(getActivePlugins(settingRef.current, featureFlags));
+                    setPlugins(getActivePlugins(settingRef.current, featureFlags, undefined, { classicUi }));
                 }
             }
         }, [featureFlags]);
@@ -458,6 +463,13 @@ export const Chat = memo(({stopConversationRef}: Props) => {
         useEffect(() => {
             handleResponseTokenChange(responseSliderState);
         }, [selectedModelId]);
+
+
+        // Show the selected conversation's response length (e.g. one inherited from the previous
+        // chat) instead of whatever the slider was last set to. Only runs when the chat changes.
+        useEffect(() => {
+            setResponseSliderState(calculateInitSliderValue(selectedConversation?.maxTokens));
+        }, [selectedConversation?.id]);
 
 
         const handleResponseTokenChange = (r: number) => {
@@ -520,6 +532,7 @@ export const Chat = memo(({stopConversationRef}: Props) => {
                     message,
                     deleteCount,
                     plugins : chatPlugins, 
+                    pluginSelectorActive: classicUi,
                     existingResponse,
                     rootPrompt,
                     documents,
@@ -890,6 +903,34 @@ export const Chat = memo(({stopConversationRef}: Props) => {
 
         };
 
+        // "Save a Copy of the Conversation?" — shown after editing a message that
+        // is not the last one, because everything after it will be replaced.
+        const overwriteWithEdit = () => {
+            if (!showOnEditMessagePrompt) return;
+            const data = {...showOnEditMessagePrompt};
+            setShowOnEditMessagePrompt(null);
+            if (selectedConversationState) routeMessage(data.editedMessage,
+                selectedConversationState.messages.length - data.index, []);
+        };
+
+        const saveCopyThenOverwriteWithEdit = async () => {
+            if (selectedConversationState && showOnEditMessagePrompt) {
+                const len = selectedConversationState?.messages.length;
+                const data = {...showOnEditMessagePrompt};
+                setShowOnEditMessagePrompt(null);
+                await handleForkConversation(len - 1, false);
+                updateMessage(selectedConversationState, data.editedMessage, data.index);
+                routeMessage(data.editedMessage, len - data.index, []);
+            }
+        };
+
+        // New UI only (the classic dialog has no Cancel): change nothing, and put
+        // back the message that Regenerate would resend, which the edit replaced.
+        const cancelEditAndKeepConversation = () => {
+            if (showOnEditMessagePrompt) setCurrentMessage(showOnEditMessagePrompt.previousMessage);
+            setShowOnEditMessagePrompt(null);
+        };
+
         const handleUpdateModel = useCallback((model: Model) => {
             if (selectedConversation) {
                 handleUpdateConversation(selectedConversation, {
@@ -1002,6 +1043,44 @@ export const Chat = memo(({stopConversationRef}: Props) => {
             if (!messageIsStreaming) handleScrollUp();
         };
 
+        // Custom Instructions, Temperature and Response Length for the selected conversation. Shown in the
+        // new-conversation card and in the panel the model name opens inside an existing conversation.
+        const renderAdvancedConversationSettings = () => !selectedConversation ? null : (
+            <>
+                <SystemPrompt
+                    models={filteredModels}
+                    handleUpdateModel={handleUpdateModel}
+                    conversation={selectedConversation}
+                    prompts={promptsRef.current}
+                    onChangePrompt={(prompt) =>
+                        handleUpdateConversation(selectedConversation, {
+                            key: 'prompt',
+                            value: prompt,
+                        })
+                    }
+                />
+                <TemperatureSlider
+                    key={`temperature-${selectedConversation?.id}`}
+                    initialTemperature={selectedConversation?.temperature}
+                    onChangeTemperature={(temperature) =>
+                        handleUpdateConversation(selectedConversation, {
+                            key: 'temperature',
+                            value: temperature,
+                        })
+                    }
+                />
+
+                <ResponseTokensSlider
+                    key={`response-tokens-${selectedConversation?.id}`}
+                    responseSliderState={responseSliderState}
+                    onResponseTokenRatioChange={(r) => {
+                        setResponseSliderState(r);
+                        handleResponseTokenChange(r);
+                    }}
+                />
+            </>
+        );
+
         const enforcesGroupTypes = () => selectedAssistant?.definition?.data && Object.keys(selectedAssistant?.definition?.data?.groupTypeData || {}).length > 0;
                                                     
         const getGroupTypeSelector = (ast: Assistant | null) => {
@@ -1041,7 +1120,9 @@ export const Chat = memo(({stopConversationRef}: Props) => {
                 messagesEndRef.current?.scrollIntoView(true);
             }
         };
-        const throttledScrollDown = throttle(scrollDown, 250);
+        // One throttle for the life of the component: a new one on each render would have no
+        // memory of the last scroll, so it would never throttle anything.
+        const throttledScrollDown = useLatestThrottle(scrollDown, 250);
 
         // Track previous message count to only scroll when messages actually change
         const prevMessageCountRef = useRef<number>(0);
@@ -1342,35 +1423,7 @@ export const Chat = memo(({stopConversationRef}: Props) => {
                                                 { enforcesGroupTypes() ? <> {getGroupTypeSelector(selectedAssistant)} </> :
                                                     ( showAdvancedConvSettings && 
                                                     <>
-                                                        <SystemPrompt
-                                                            models={filteredModels}
-                                                            handleUpdateModel={handleUpdateModel}
-                                                            conversation={selectedConversation}
-                                                            prompts={promptsRef.current}
-                                                            onChangePrompt={(prompt) =>
-                                                                handleUpdateConversation(selectedConversation, {
-                                                                    key: 'prompt',
-                                                                    value: prompt,
-                                                                })
-                                                            }
-                                                        />
-                                                        <TemperatureSlider
-                                                            onChangeTemperature={(temperature) =>
-                                                                handleUpdateConversation(selectedConversation, {
-                                                                    key: 'temperature',
-                                                                    value: temperature,
-                                                                })
-                                                            }
-                                                        />
-
-                                                        <ResponseTokensSlider
-                                                            responseSliderState={responseSliderState}
-                                                            onResponseTokenRatioChange={(r) => {
-                                                                setResponseSliderState(r);
-                                                                handleResponseTokenChange(r);
-                                                            }}
-                                                        />
-                                                    
+                                                        {renderAdvancedConversationSettings()}
                                                     </>)
                                                 }
                                                 {isPromptTemplateDialogVisible && selectedConversation.promptTemplate && (
@@ -1680,8 +1733,10 @@ export const Chat = memo(({stopConversationRef}: Props) => {
                                             className="flex flex-col md:gap-6 md:py-3 md:pt-6 lg:px-0 mx-16 ">
                                             { showSettings && !availableAstModelId(selectedAssistant?.definition?.data?.model) &&
                                                 <div
-                                                    className="border-b border-neutral-200 p-4 dark:border-neutral-600 md:rounded-lg md:border custom-shadow">
+                                                    id="conversationSettingsPanel"
+                                                    className="flex flex-col space-y-4 border-b border-neutral-200 p-4 dark:border-neutral-600 md:rounded-lg md:border custom-shadow">
                                                     <ModelSelect modelId={selectedModelId}/>
+                                                    {!enforcesGroupTypes() && renderAdvancedConversationSettings()}
                                                 </div>
                                             }
                                             {/* <div
@@ -1712,6 +1767,7 @@ export const Chat = memo(({stopConversationRef}: Props) => {
                                                 key={index}
                                                 message={message}
                                                 messageIndex={index}
+                                                isNewUI={newUi}
                                                 onChatRewrite={handleChatRewrite}
                                                 onSendPrompt={runPrompt}
                                                 handleCustomLinkClick={handleCustomLinkClick}
@@ -1729,7 +1785,7 @@ export const Chat = memo(({stopConversationRef}: Props) => {
                                                             routeMessage(editedMessage, selectedConversationState?.messages.length - index, []);
                                                         } else {
                                                             // ask to fork or overwrite
-                                                            setShowOnEditMessagePrompt({editedMessage: editedMessage, index: index});
+                                                            setShowOnEditMessagePrompt({editedMessage: editedMessage, index: index, previousMessage: currentMessage});
                                                         }
 
                                                     } else {
@@ -1763,29 +1819,29 @@ export const Chat = memo(({stopConversationRef}: Props) => {
                                         />
                                     )}
 
-                                    {showOnEditMessagePrompt && selectedConversationState?.messages &&
+                                    {showOnEditMessagePrompt && selectedConversationState?.messages && (newUi ? (
+                                    <ConfirmDialog
+                                        isOpen
+                                        variant="neutral"
+                                        title="Save a Copy of the Conversation?"
+                                        message={EDIT_SAVE_COPY_MESSAGE}
+                                        cancelLabel="Cancel"
+                                        onCancel={cancelEditAndKeepConversation}
+                                        secondaryLabel="Overwrite Only"
+                                        onSecondary={overwriteWithEdit}
+                                        confirmLabel="Save Copy"
+                                        onConfirm={saveCopyThenOverwriteWithEdit}
+                                    />
+                                    ) : (
                                     <ConfirmModal
                                     title='Save a Copy of the Conversation?'
-                                    message="Would you like to save a copy of the conversation with the original messages before finalizing your edits? Once the changes are applied, any messages following the edited one will be removed and resubmitted to the model, effectively updating and overwriting the conversation."
-                                    onDeny={() => {
-                                        const data = {...showOnEditMessagePrompt};
-                                        setShowOnEditMessagePrompt(null);
-                                        if (selectedConversationState) routeMessage(data.editedMessage, 
-                                            selectedConversationState.messages.length - data.index, []);
-                                     }}
+                                    message={EDIT_SAVE_COPY_MESSAGE}
+                                    onDeny={overwriteWithEdit}
                                      denyLabel='Overwrite Only'
-                                     onConfirm={async () => {
-                                        if (selectedConversationState) {
-                                            const len = selectedConversationState?.messages.length;
-                                            const data = {...showOnEditMessagePrompt};
-                                            setShowOnEditMessagePrompt(null);
-                                            await handleForkConversation(len - 1, false);
-                                            updateMessage(selectedConversationState, data.editedMessage, data.index);
-                                            routeMessage(data.editedMessage, len - data.index, []);
-                                        }}}
+                                     onConfirm={saveCopyThenOverwriteWithEdit}
                                         confirmLabel="Save Copy"
                                     />
-
+                                    ))
                                     }
 
                                 </>
@@ -1812,6 +1868,7 @@ export const Chat = memo(({stopConversationRef}: Props) => {
                             showScrollDownButton={showScrollDownButton}
                             plugins={plugins ?? []}
                             setPlugins={setPlugins}
+                            classicUi={classicUi}
                         />}
                     </>
                 )}

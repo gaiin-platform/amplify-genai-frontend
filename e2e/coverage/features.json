@@ -1,0 +1,734 @@
+{
+  "_about": "Feature inventory. Add a row here when a feature is added. `npm run coverage -- --check` fails if a feature flag, settings section, sidebar view or backend route group exists in the sources and no row claims it, or a row claims something that no longer exists, or a test names a feature id that is not here. Tests say what they cover with the annotation {type:'feature', description:'<id>@<depth>'} where depth is loads (page opens), reads (it shows real data) or flow (the action is carried out and checked).",
+  "categories": [
+    "Chat",
+    "Models",
+    "Assistants",
+    "Prompts",
+    "Library and documents",
+    "Sharing",
+    "Connectors and integrations",
+    "Workflows and automation",
+    "Notebook",
+    "Customize",
+    "Settings and account",
+    "Authentication",
+    "Administration",
+    "Compliance",
+    "Platform"
+  ],
+  "ignoredFlags": {},
+  "ignoredRoutes": {},
+  "flagsSeenInAccount": [
+    "accounts",
+    "actionSets",
+    "agentAssistantType",
+    "agentTools",
+    "amplifyHelper",
+    "apiKeys",
+    "artifacts",
+    "assistantAdminInterface",
+    "assistantPathPublishing",
+    "assistantWorkflows",
+    "automation",
+    "codeInterpreterEnabled",
+    "createAssistantWorkflows",
+    "createAstAdminGroups",
+    "criticalErrorTracking",
+    "dataDisclosure",
+    "dataSourceSelectorOnInput",
+    "followUpCreate",
+    "highlighter",
+    "integrations",
+    "mcp",
+    "memory",
+    "modelPricing",
+    "mtdCost",
+    "newUi",
+    "notebook",
+    "pluginsOnInput",
+    "promptOptimizer",
+    "ragEnabled",
+    "rootPromptCreate",
+    "scheduledTasks",
+    "skills",
+    "storeCloudConversations",
+    "uploadDocuments",
+    "userDocumentation",
+    "webSearch",
+    "websiteUrls",
+    "adminInterface",
+    "assistantApis",
+    "assistantEmailEvents",
+    "bedrockKnowledgeBase",
+    "cachedDocuments",
+    "createPythonFunctionApis",
+    "databaseConnections",
+    "market",
+    "mixPanel",
+    "outputTransformerCreate",
+    "overrideInvisiblePrompts",
+    "promptPrefixCreate",
+    "publicizePythonFunctionApis",
+    "pythonFunctionApis",
+    "smartMessages",
+    "workflowCreate"
+  ],
+  "features": [
+    {
+      "id": "chat.send",
+      "name": "Send a message and receive a streamed reply",
+      "category": "Chat",
+      "routes": [
+        "amplify-js:/chat_stream",
+        "lambda:/chat"
+      ]
+    },
+    {
+      "id": "chat.stop",
+      "name": "Stop a reply while it streams",
+      "category": "Chat"
+    },
+    {
+      "id": "chat.copy-retry",
+      "name": "Copy a reply and regenerate it",
+      "category": "Chat"
+    },
+    {
+      "id": "chat.edit-message",
+      "name": "Edit a message already sent",
+      "category": "Chat",
+      "notes": "Edit, Cancel and Save & Submit are exercised. The hover reveal of the message action buttons is not: they only take pointer events while the mouse has entered the message, so the test triggers the button's click directly."
+    },
+    {
+      "id": "chat.persistence",
+      "name": "Conversations are saved to the account and can be deleted",
+      "category": "Chat",
+      "flags": [
+        "storeCloudConversations"
+      ]
+    },
+    {
+      "id": "chat.history",
+      "name": "Chats list: My Chats and Shared with Me, search, rename, pin",
+      "category": "Chat",
+      "views": [
+        "Chats"
+      ]
+    },
+    {
+      "id": "chat.folders",
+      "name": "Folders: create, rename, pin, delete",
+      "category": "Chat",
+      "notes": "Folders live in the browser only (a new browser never sees them)."
+    },
+    {
+      "id": "chat.attachments",
+      "name": "Attach files or photos to a message",
+      "category": "Chat",
+      "flags": [
+        "uploadDocuments"
+      ]
+    },
+    {
+      "id": "chat.data-sources",
+      "name": "Choose saved documents, websites and data sources in the composer",
+      "category": "Chat",
+      "flags": [
+        "dataSourceSelectorOnInput",
+        "websiteUrls"
+      ]
+    },
+    {
+      "id": "chat.rag",
+      "name": "Answers grounded in uploaded documents (retrieval)",
+      "category": "Chat",
+      "flags": [
+        "ragEnabled",
+        "ragEvaluation",
+        "bedrockKnowledgeBase",
+        "cachedDocuments",
+        "extractDocumentsLocally"
+      ],
+      "routes": [
+        "embedding:/embedding",
+        "embedding:/embedding-delete",
+        "embedding:/embedding-dual-retrieval",
+        "embedding:/bedrock-kb",
+        "lambda:/rag_migration"
+      ]
+    },
+    {
+      "id": "chat.web-search",
+      "name": "Web search in a chat",
+      "category": "Chat",
+      "flags": [
+        "webSearch"
+      ]
+    },
+    {
+      "id": "chat.prompt-optimizer",
+      "name": "Prompt optimizer button",
+      "category": "Chat",
+      "flags": [
+        "promptOptimizer"
+      ]
+    },
+    {
+      "id": "chat.highlighter",
+      "name": "Prompt highlighter",
+      "category": "Chat",
+      "flags": [
+        "highlighter"
+      ]
+    },
+    {
+      "id": "chat.smart-messages",
+      "name": "Smart messages",
+      "category": "Chat",
+      "flags": [
+        "smartMessages"
+      ]
+    },
+    {
+      "id": "chat.qi-summary",
+      "name": "Conversation summary (qiSummary)",
+      "category": "Chat",
+      "flags": [
+        "qiSummary"
+      ]
+    },
+    {
+      "id": "chat.plugins",
+      "name": "Plugins on the composer",
+      "category": "Chat",
+      "flags": [
+        "pluginsOnInput"
+      ]
+    },
+    {
+      "id": "chat.code-interpreter",
+      "name": "Code interpreter",
+      "category": "Chat",
+      "flags": [
+        "codeInterpreterEnabled"
+      ]
+    },
+    {
+      "id": "chat.memory",
+      "name": "Memory: facts remembered across chats",
+      "category": "Chat",
+      "flags": [
+        "memory"
+      ]
+    },
+    {
+      "id": "models.picker",
+      "name": "The model list is populated and a model can be selected",
+      "category": "Models",
+      "routes": [
+        "chat-billing:/available_models",
+        "chat-billing:/default_models",
+        "chat-billing:/models",
+        "chat-billing:/supported_models"
+      ]
+    },
+    {
+      "id": "models.each-answers",
+      "name": "Every model the deployment offers answers a one-word prompt",
+      "category": "Models",
+      "notes": "The plan is read from the app's own model list at run time."
+    },
+    {
+      "id": "models.effort",
+      "name": "Reasoning effort setting",
+      "category": "Models"
+    },
+    {
+      "id": "models.router",
+      "name": "Model Router",
+      "category": "Models"
+    },
+    {
+      "id": "models.pricing",
+      "name": "Model pricing shown to the user",
+      "category": "Models",
+      "flags": [
+        "modelPricing"
+      ]
+    },
+    {
+      "id": "assistants.list",
+      "name": "Assistants tab lists the kinds of assistant",
+      "category": "Assistants",
+      "views": [
+        "Assistants"
+      ],
+      "routes": [
+        "assistants:/assistant"
+      ]
+    },
+    {
+      "id": "assistants.create-delete",
+      "name": "Create, edit and delete an assistant of our own",
+      "category": "Assistants",
+      "notes": "Create, persist across a reload, edit and delete of an own, prefixed assistant. The assistants the account already holds are listed before and after and must be unchanged; none is opened."
+    },
+    {
+      "id": "assistants.shared-preview",
+      "name": "Preview an assistant shared with the user",
+      "category": "Assistants",
+      "notes": "Skipped when the test account has no assistant shared with it (there is then nothing to preview)."
+    },
+    {
+      "id": "assistants.groups",
+      "name": "Group assistants and their administration",
+      "category": "Assistants",
+      "flags": [
+        "createAstAdminGroups",
+        "assistantAdminInterface"
+      ],
+      "routes": [
+        "object-access:/groups"
+      ]
+    },
+    {
+      "id": "assistants.publishing",
+      "name": "Publish an assistant by path and email events",
+      "category": "Assistants",
+      "flags": [
+        "assistantPathPublishing",
+        "assistantEmailEvents"
+      ]
+    },
+    {
+      "id": "assistants.api-functions",
+      "name": "Assistant APIs and Python functions",
+      "category": "Assistants",
+      "flags": [
+        "assistantApis",
+        "pythonFunctionApis",
+        "createPythonFunctionApis",
+        "publicizePythonFunctionApis",
+        "outputTransformerCreate"
+      ],
+      "routes": [
+        "assistants-api:/assistant-api"
+      ]
+    },
+    {
+      "id": "assistants.agents",
+      "name": "Agent assistants, tools and action sets",
+      "category": "Assistants",
+      "flags": [
+        "agentTools",
+        "actionSets",
+        "agentAssistantType"
+      ]
+    },
+    {
+      "id": "assistants.helper",
+      "name": "Amplify helper assistant",
+      "category": "Assistants",
+      "flags": [
+        "amplifyHelper"
+      ]
+    },
+    {
+      "id": "prompts.templates",
+      "name": "Prompt templates: create and use",
+      "category": "Prompts",
+      "flags": [
+        "promptPrefixCreate",
+        "rootPromptCreate",
+        "followUpCreate",
+        "overrideInvisiblePrompts"
+      ],
+      "settings": [
+        "promptTemplates"
+      ],
+      "notes": "Not asserted: a template created in a probe sent no backend request and was gone after a reload, so whether it persists is unconfirmed.",
+      "views": [
+        "Customize"
+      ]
+    },
+    {
+      "id": "prompts.market",
+      "name": "Template marketplace",
+      "category": "Prompts",
+      "flags": [
+        "market"
+      ]
+    },
+    {
+      "id": "library.files",
+      "name": "Library files: browse, search, sort, and the upload control opens",
+      "category": "Library and documents",
+      "views": [
+        "Library"
+      ],
+      "routes": [
+        "lambda:/files",
+        "lambda:/datasource"
+      ]
+    },
+    {
+      "id": "library.files-write",
+      "name": "Upload a file and delete it",
+      "category": "Library and documents",
+      "notes": "Own, prefixed file only. Found by the library's search, kept across a reload, deleted; the files the account already holds are counted before and after and must be unchanged."
+    },
+    {
+      "id": "library.artifacts",
+      "name": "Artifacts: list, open, export",
+      "category": "Library and documents",
+      "flags": [
+        "artifacts"
+      ],
+      "routes": [
+        "artifacts:/artifacts"
+      ]
+    },
+    {
+      "id": "sharing.share-modal",
+      "name": "Share a conversation or assistant with people",
+      "category": "Sharing",
+      "routes": [
+        "object-access:/utilities",
+        "object-access:/user"
+      ]
+    },
+    {
+      "id": "connectors.list",
+      "name": "Connectors settings lists the available connectors",
+      "category": "Connectors and integrations",
+      "flags": [
+        "integrations"
+      ],
+      "settings": [
+        "connectors"
+      ],
+      "routes": [
+        "assistants-api:/integrations",
+        "google:/google",
+        "office365:/microsoft"
+      ]
+    },
+    {
+      "id": "connectors.connect",
+      "name": "Connecting or authorising a connector",
+      "category": "Connectors and integrations",
+      "exempt": "never automated: it opens OAuth pages on third-party sites."
+    },
+    {
+      "id": "connectors.mcp",
+      "name": "MCP servers settings",
+      "category": "Connectors and integrations",
+      "flags": [
+        "mcp"
+      ],
+      "settings": [
+        "mcp"
+      ]
+    },
+    {
+      "id": "connectors.databases",
+      "name": "Database connections",
+      "category": "Connectors and integrations",
+      "flags": [
+        "databaseConnections"
+      ]
+    },
+    {
+      "id": "workflows.page",
+      "name": "Workflows page opens",
+      "category": "Workflows and automation",
+      "views": [
+        "Workflows"
+      ],
+      "routes": [
+        "agent-loop:/vu-agent"
+      ]
+    },
+    {
+      "id": "workflows.create",
+      "name": "Create and run a workflow",
+      "category": "Workflows and automation",
+      "flags": [
+        "workflowCreate",
+        "assistantWorkflows",
+        "createAssistantWorkflows"
+      ]
+    },
+    {
+      "id": "scheduled.page",
+      "name": "Scheduled tasks page and new-task form",
+      "category": "Workflows and automation",
+      "flags": [
+        "scheduledTasks",
+        "automation"
+      ],
+      "views": [
+        "Scheduled"
+      ]
+    },
+    {
+      "id": "scheduled.create",
+      "name": "Create and edit a scheduled task",
+      "category": "Workflows and automation",
+      "notes": "The New Task form opening and its Frequency / Day of week options are tested here (scheduled.create@loads); saving an empty form must create nothing. Creating, editing and activating real tasks is covered by scheduled.create-delete, scheduled.action-set-task and scheduled.api-action-task. 'Run Task' is deliberately never clicked: it spends model money."
+    },
+    {
+      "id": "scheduled.create-delete",
+      "name": "Create a scheduled task and delete it (saved inactive, never run)",
+      "category": "Workflows and automation",
+      "notes": "Creates its own prefixed assistant and a prefixed task pointing at it, saved INACTIVE. Found in the list, kept across a reload (fields, schedule sentence, target, inactive), deleted (the helper clicks only the button named exactly 'Delete <name>'; it also handles the confirm dialog newer builds show, only when it names the task), and the list is re-read from the server until the task is gone. A route guard aborts any execute-task request and the test fails if it saw one."
+    },
+    {
+      "id": "scheduled.action-set-task",
+      "name": "Schedule an action set: build, edit, make active, View Logs, delete",
+      "category": "Workflows and automation",
+      "notes": "Builds its own prefixed action set (wrapping the do-nothing built-in tool 'Think'), schedules it inactive, edits the task, makes it ACTIVE with a date range starting years away (the scheduler skips a task until its start date, checked in the backend source), checks both survive a reload, opens View Logs (read-only; must show no runs, which also proves it never ran), then deletes the task and the set. The set's delete confirm does not name the set, so the helper pins the exact-name row and checks the sets that are not ours are unchanged. Run Task is never clicked."
+    },
+    {
+      "id": "scheduled.api-action-task",
+      "name": "Schedule an API Action (built-in tool 'Think'), create and delete",
+      "category": "Workflows and automation",
+      "notes": "Task type Action > API Action on the built-in tool 'Think'; saved inactive, kept across a reload, deleted. Not tested: any other tool or integration API, and the Workflow task type (the account has no workflow templates; it waits for the workflow-template create flow). Run Task is deliberately never clicked: it spends model money (repo todo)."
+    },
+    {
+      "id": "notebook.page",
+      "name": "Notebook sections load",
+      "category": "Notebook",
+      "flags": [
+        "notebook"
+      ],
+      "views": [
+        "Notebook"
+      ],
+      "routes": [
+        "api:/notebook"
+      ]
+    },
+    {
+      "id": "notebook.use",
+      "name": "Create a notebook and ask it a question",
+      "category": "Notebook"
+    },
+    {
+      "id": "customize.custom-instructions",
+      "name": "Custom instructions: create, activate, remove",
+      "category": "Customize",
+      "settings": [
+        "customInstructions"
+      ]
+    },
+    {
+      "id": "customize.skills",
+      "name": "Skills: list your own skills",
+      "category": "Customize",
+      "flags": [
+        "skills"
+      ],
+      "settings": [
+        "skills"
+      ]
+    },
+    {
+      "id": "customize.skills-write",
+      "name": "Create a skill and delete it",
+      "category": "Customize",
+      "notes": "Own, prefixed skill only. Created, found after a refresh, kept across a reload, deleted through the native confirm (answered only when it names the skill); the account's other skills are compared before and after. The list lags the server by a few seconds, so reads poll."
+    },
+    {
+      "id": "customize.sidebar-items",
+      "name": "Sidebar items",
+      "category": "Customize",
+      "settings": [
+        "sidebarItems"
+      ]
+    },
+    {
+      "id": "settings.general",
+      "name": "General settings",
+      "category": "Settings and account",
+      "settings": [
+        "general"
+      ]
+    },
+    {
+      "id": "settings.account",
+      "name": "Account settings",
+      "category": "Settings and account",
+      "settings": [
+        "account"
+      ],
+      "routes": [
+        "lambda:/user-data"
+      ]
+    },
+    {
+      "id": "settings.search",
+      "name": "Search inside Settings",
+      "category": "Settings and account"
+    },
+    {
+      "id": "settings.usage",
+      "name": "Usage and spend",
+      "category": "Settings and account",
+      "flags": [
+        "mtdCost"
+      ],
+      "settings": [
+        "usage"
+      ],
+      "routes": [
+        "amplify-js:/billing"
+      ]
+    },
+    {
+      "id": "settings.api-keys",
+      "name": "API keys: list, filter by status, and the Create form opens",
+      "category": "Settings and account",
+      "flags": [
+        "apiKeys"
+      ],
+      "settings": [
+        "apikeys"
+      ],
+      "routes": [
+        "api:/apiKeys"
+      ]
+    },
+    {
+      "id": "settings.api-keys-write",
+      "name": "Create an API key and deactivate it",
+      "category": "Settings and account",
+      "notes": "Planned. The key is shown once on screen, so trace, screenshot and video must be off for that test; the account holds keys this suite did not create."
+    },
+    {
+      "id": "settings.billing-accounts",
+      "name": "Billing accounts",
+      "category": "Settings and account",
+      "flags": [
+        "accounts"
+      ]
+    },
+    {
+      "id": "account.menu",
+      "name": "Account menu",
+      "category": "Settings and account",
+      "flags": [
+        "userDocumentation"
+      ],
+      "notes": "Switch to Classic UI and Log out are listed but never clicked."
+    },
+    {
+      "id": "auth.identity",
+      "name": "Signed in as the expected account",
+      "category": "Authentication"
+    },
+    {
+      "id": "auth.session-timeout",
+      "name": "Inactivity sign-out",
+      "category": "Authentication",
+      "notes": "Checked with a fake browser clock, not a real hour."
+    },
+    {
+      "id": "auth.api-requires-session",
+      "name": "The API refuses calls that carry no session",
+      "category": "Authentication"
+    },
+    {
+      "id": "auth.logout",
+      "name": "Log out",
+      "category": "Authentication",
+      "exempt": "never clicked: ending the session would end the saved session the suite relies on."
+    },
+    {
+      "id": "auth.admin-boundary",
+      "name": "A regular user has no admin access",
+      "category": "Authentication",
+      "flags": [
+        "adminInterface"
+      ]
+    },
+    {
+      "id": "admin.panel",
+      "name": "Admin Panel and admin-only operations",
+      "category": "Administration",
+      "settings": [
+        "admin"
+      ],
+      "routes": [
+        "admin:/amplifymin",
+        "lambda-ops:/ops"
+      ],
+      "notes": "Runs only when the local config says role=admin; the test account is a regular user."
+    },
+    {
+      "id": "compliance.data-disclosure",
+      "name": "Data disclosure acceptance",
+      "category": "Compliance",
+      "flags": [
+        "dataDisclosure"
+      ],
+      "routes": [
+        "data-disclosure:/data-disclosure"
+      ]
+    },
+    {
+      "id": "platform.app-health",
+      "name": "The app loads healthy with no failed backend calls",
+      "category": "Platform"
+    },
+    {
+      "id": "platform.state",
+      "name": "Account state and settings storage",
+      "category": "Platform",
+      "routes": [
+        "lambda:/state",
+        "lambda:/poll",
+        "lambda:/v1"
+      ]
+    },
+    {
+      "id": "platform.error-reporting",
+      "name": "Critical error tracking",
+      "category": "Platform",
+      "flags": [
+        "criticalErrorTracking"
+      ]
+    },
+    {
+      "id": "platform.new-ui-rollout",
+      "name": "New UI rollout switch",
+      "category": "Platform",
+      "flags": [
+        "newUi"
+      ]
+    },
+    {
+      "id": "platform.analytics",
+      "name": "Usage analytics",
+      "category": "Platform",
+      "flags": [
+        "mixPanel"
+      ]
+    },
+    {
+      "id": "home.seasonal",
+      "name": "Seasonal home screens",
+      "category": "Platform",
+      "flags": [
+        "halloween",
+        "thanksgiving"
+      ]
+    },
+    {
+      "id": "platform.feature-flags",
+      "name": "The account's feature flags and app configuration load",
+      "category": "Platform"
+    }
+  ]
+}

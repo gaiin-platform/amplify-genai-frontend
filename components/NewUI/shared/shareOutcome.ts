@@ -26,6 +26,8 @@ export interface ShareOutcome {
     notSignedIn: string[];
 }
 
+import { looksLikeEmail, looksLikeSystemId } from './emailSuggestions';
+
 const norm = (s: unknown): string => (typeof s === 'string' ? s.trim().toLowerCase() : '');
 
 export function interpretShareResult(
@@ -59,16 +61,42 @@ export function joinEmails(emails: string[]): string {
     return `${emails.slice(0, -1).join(', ')} and ${emails[emails.length - 1]}`;
 }
 
-/** Shown when nobody on the list has signed in. */
+/** A System ID (not an email), which is rejected because it does not exist, not because it never signed in. */
+const isSystemIdEntry = (entry: string): boolean => !looksLikeEmail(entry) && looksLikeSystemId(entry);
+
+const invalidSystemIdMessage = (ids: string[]): string =>
+    ids.length === 1
+        ? `${ids[0]} isn’t a valid System ID. Check it against the System ID shown on its API key.`
+        : `${joinEmails(ids)} aren’t valid System IDs. Check them against the System IDs shown on their API keys.`;
+
+/** Shown when nobody on the list has signed in (or, for System IDs, none exists). */
 export function noneSignedInMessage(emails: string[]): string {
-    return emails.length === 1
-        ? `${emails[0]} hasn’t signed in to Amplify yet. They need to sign in at least once before you can share with them.`
-        : `${joinEmails(emails)} haven’t signed in to Amplify yet. They need to sign in at least once before you can share with them.`;
+    const systemIds = emails.filter(isSystemIdEntry);
+    const people = emails.filter((e) => !isSystemIdEntry(e));
+    const parts: string[] = [];
+    if (people.length > 0) {
+        parts.push(
+            people.length === 1
+                ? `${people[0]} hasn’t signed in to Amplify yet. They need to sign in at least once before you can share with them.`
+                : `${joinEmails(people)} haven’t signed in to Amplify yet. They need to sign in at least once before you can share with them.`,
+        );
+    }
+    if (systemIds.length > 0) parts.push(invalidSystemIdMessage(systemIds));
+    return parts.join(' ');
 }
 
 /** Shown beside a partial success. */
 export function partialSignedInMessage(emails: string[]): string {
-    return emails.length === 1
-        ? `Not shared with ${emails[0]} — they haven’t signed in to Amplify yet.`
-        : `Not shared with ${joinEmails(emails)} — they haven’t signed in to Amplify yet.`;
+    const systemIds = emails.filter(isSystemIdEntry);
+    const people = emails.filter((e) => !isSystemIdEntry(e));
+    const parts: string[] = [];
+    if (people.length > 0) {
+        parts.push(
+            people.length === 1
+                ? `Not shared with ${people[0]} — they haven’t signed in to Amplify yet.`
+                : `Not shared with ${joinEmails(people)} — they haven’t signed in to Amplify yet.`,
+        );
+    }
+    if (systemIds.length > 0) parts.push(`Not shared with ${invalidSystemIdMessage(systemIds)}`);
+    return parts.join(' ');
 }

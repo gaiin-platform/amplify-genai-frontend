@@ -12,6 +12,7 @@ import { ReservedTags } from "@/types/tags";
 import { deepMerge } from "@/utils/app/state";
 import toast from "react-hot-toast";
 import { OutOfOrderResults } from "@/utils/app/outOfOrder";
+import { createStreamUpdateCoalescer } from "@/utils/app/streamUpdateCoalescer";
 import { condenseForConversationHistory, conversationWithCompressedMessages, isRemoteConversation, remoteForConversationHistory, saveConversations, upsertConversationEntry } from "@/utils/app/conversation";
 import { getHook } from "@/utils/app/chathooks";
 import { AttachedDocument } from "@/types/attacheddocument";
@@ -26,10 +27,12 @@ import {
     Memory,
 } from '@/types/memory';
 import { getSettings } from '@/utils/app/settings';
+import { applyRagOptions, selectorVetoFlags } from '@/utils/app/ragOptions';
 import { useStableFeatureFlags } from '@/components/NewUI/shared/useStableFeatureFlags';
 import { isBasePrompt } from '@/utils/app/basePrompts';
 import { getDeploymentFeatureAvailability } from '@/components/NewUI/shared/deploymentFeaturePolicy';
 import { getUserWebSearchEnabled } from '@/components/NewUI/shared/userWebSearch';
+import { getManualChatToolOptions } from '@/components/NewUI/shared/conversationChatTools';
 import { promptForData } from '@/utils/app/llm';
 import {
     buildExtractFactsPrompt,
@@ -44,6 +47,7 @@ import { calculatePromptCostDetailed, formatCost } from '@/utils/app/costEstimat
 import { getFullTimestamp } from '@/utils/app/date';
 import { getContinuationCarryOver } from '@/utils/app/mcpContinuation';
 import { buildExistingArtifactsPrompt } from '@/components/NewUI/shared/autoArtifactStream';
+import { addAttachedArtifactDetails, buildAttachedArtifactContext } from '@/components/NewUI/shared/savedChatContext';
 import { getEnabledMCPToolsForLLM, handleMCPToolCall } from '@/services/mcpToolExecutor';
 
 export type ChatRequest = {
@@ -51,11 +55,13 @@ export type ChatRequest = {
     endpoint?: string;
     deleteCount?: number;
     plugins?: Plugin[];
+    /** True only for classic-UI sends, where the user plugin selector is live. */
+    pluginSelectorActive?: boolean;
     existingResponse?: any;
     rootPrompt?: string | null;
     documents?: AttachedDocument[] | null;
     uri?: string | null;
-    options?: { [key: string]: any };
+    options?: { enableWebSearch?: boolean; skipRag?: boolean; [key: string]: any };
     assistantId?: string;
     prompt?: Prompt;
     conversationId?: string;
@@ -353,13 +359,20 @@ export function useSendService() {
                         options,
                         conversationId
                     } = request;
+                    // Both New UI composers send through this service, including the
+                    // hidden text-only input and first sends with attachments.
+                    options = { ...getManualChatToolOptions(selectedConversation, featureFlags), ...options };
+                    const allowAttachedArtifacts = stableFeatureFlags.artifacts === true && deploymentAvailability.artifacts;
+                    if (allowAttachedArtifacts && message.role === 'user') {
+                        message = addAttachedArtifactDetails(message, selectedConversation);
+                    }
                     messageTimestampRef.current = new Date().toISOString();
 
                     const featureOptions = getSettings(stableFeatureFlags).featureOptions;
-                    // The user plugin selector and smart focused messages are
-                    // permanently disabled; explicit MCP/connector tools continue
-                    // through their dedicated request fields.
-                    const pluginActive = false;
+                    // The plugin selector is live only in the classic UI (request.pluginSelectorActive,
+                    // set by Chat.tsx) and only when the admin flag shows it. The new UI keeps
+                    // server-owned routing; explicit MCP/connector tools use their own fields.
+                    const pluginActive = request.pluginSelectorActive === true && stableFeatureFlags.pluginsOnInput === true;
                     const pluginIds: string[] | null = pluginActive ? plugins?.map((plugin: Plugin) => plugin.id) ?? [] : null;
 
                     const { content, label } = getPrefix(selectedConversation, message);
@@ -570,7 +583,7 @@ export function useSendService() {
 
                     let isArtifactsOn = deploymentAvailability.artifacts &&
                         // Preserve provider/base-prompt limitations; routing decides whether to use it.
-                        (!pluginIds || !pluginIds.includes(PluginID.CODE_INTERPRETER)) &&
+                        (!pluginIds || (pluginIds.includes(PluginID.ARTIFACTS) && !pluginIds.includes(PluginID.CODE_INTERPRETER))) &&
                         // turn off artifacts for base prompt templates
                         !(selectedConversation?.promptTemplate && isBasePrompt(selectedConversation.promptTemplate.id));
 
@@ -594,7 +607,8 @@ export function useSendService() {
                     }
                     // Smart focused messages are absent from the request path.
 
-                    const isMemoryOn = deploymentAvailability.memory && stableFeatureFlags.memory === true;
+                    const isMemoryOn = deploymentAvailability.memory && stableFeatureFlags.memory === true &&
+                        (!pluginIds || pluginIds.includes(PluginID.MEMORY));
                     console.log("Memory on: ", isMemoryOn)
 
                     // One memory read per turn. It is independent of the MCP tool lookup and of
@@ -627,7 +641,8 @@ export function useSendService() {
                     // Resolve context from other conversations (local or cached cloud)
                     // and prepend as a silent user message. This never touches the
                     // displayed conversation — it only exists in the outgoing request.
-                    const contextEntries = updatedConversation.contextConversations ?? [];
+                    const contextEntries = (updatedConversation.contextConversations ?? [])
+                        .filter(entry => entry.conversationId !== updatedConversation.id);
                     let messagesForRequest = filteredMessages;
                     if (contextEntries.length > 0) {
                         const contextStr = await resolveContextString(
@@ -643,6 +658,18 @@ export function useSendService() {
                                 data: {},
                             };
                             messagesForRequest = [contextMessage, ...filteredMessages];
+                        }
+                    }
+                    if (allowAttachedArtifacts) {
+                        const artifactContext = buildAttachedArtifactContext(updatedConversation, updatedConversation.model.inputContextWindow);
+                        if (artifactContext) {
+                            messagesForRequest = [{
+                                id: `artifact-context-${message.id}`,
+                                role: 'user',
+                                content: artifactContext,
+                                type: 'context',
+                                data: {},
+                            }, ...messagesForRequest];
                         }
                     }
                     // ─────────────────────────────────────────────────────────
@@ -662,14 +689,13 @@ export function useSendService() {
                         conversationId
                     };
 
-                    // Backend routing owns optional web-search selection. Do not
-                    // send user preference fields that could bias that decision —
-                    // the one exception is the user's explicit opt-out (Settings →
-                    // General, for Level 3 data), which is a hard veto the backend
-                    // must honour. Absence means "no veto" (web search defaults ON).
-                    if (!getUserWebSearchEnabled()) {
-                        chatBody.disableWebSearch = true;
-                    }
+                    // Backend routing owns optional web-search selection. The classic plugin
+                    // selector can only veto web search / artifacts; the user's own opt-out
+                    // (Settings -> General) is applied below, after manual tool options merge.
+                    const vetoes = selectorVetoFlags(pluginActive, pluginIds);
+                    if (vetoes.disableWebSearch) chatBody.disableWebSearch = true;
+                    // Classic selector: Artifacts is a veto, never `artifactsMode` (see selectorVetoFlags).
+                    if (vetoes.disableArtifacts) chatBody.disableArtifacts = true;
 
                     // MCP is gated by the admin feature flag alone. The per-send `plugins`
                     // list is a snapshot some callers cache (Chat.tsx's local state is built
@@ -806,19 +832,9 @@ export function useSendService() {
                     }
 
 
-                    //PLUGINS before options is assigned
-                    //in case no plugins are defined, we want to keep the default behavior
-                    if (!featureFlags.ragEnabled || (plugins && pluginActive && !pluginIds?.includes(PluginID.RAG))) {
-                        options = { ...(options || {}), skipRag: true, ragOnly: false, ragEvaluation: false };
-                        console.log('skipping rag');
-                    } else if (featureFlags.ragEnabled && featureFlags.ragEvaluation && (pluginIds?.includes(PluginID.RAG) && pluginIds?.includes(PluginID.RAG_EVAL))) {
-                        options = { ...(options || {}), ragEvaluation: true };
-                    }
-                    // Document caching is always on for chat; it is off for assistant use
-                    // (assistants rely on their knowledge-base RAG).
-                    if (options?.assistantId || options?.groupId) {
-                        options = { ...(options || {}), skipDocumentCache: true };
-                    }
+                    // RAG / document-cache options. Independent of plugin selection (see ragOptions.ts).
+                    options = applyRagOptions(options, featureFlags, pluginIds);
+                    if (!featureFlags.ragEnabled) console.log('skipping rag');
 
 
                     // Do not let stale plugin settings re-enable/disable the interpreter.
@@ -826,6 +842,11 @@ export function useSendService() {
                     if (!deploymentAvailability.codeInterpreter) {
                         options = { ...(options || {}), skipCodeInterpreter: true };
                         delete options.codeInterpreterOnly;
+                    } else if (pluginActive && pluginIds?.includes(PluginID.CODE_INTERPRETER)) {
+                        // Classic selector: Code Interpreter selected for every message.
+                        chatBody.codeInterpreterRecordId = updatedConversation.codeInterpreterRecordId;
+                        options = { ...(options || {}), skipRag: true, codeInterpreterOnly: true };
+                        statsService.codeInterpreterInUseEvent();
                     } else if (options?.codeInterpreterOnly !== true) {
                         options = { ...(options || {}), codeInterpreterOnly: false };
                     }
@@ -879,6 +900,11 @@ export function useSendService() {
                         if (mcpEnabledValue !== undefined) {
                             (chatBody as any).mcpEnabled = mcpEnabledValue;
                         }
+                    }
+                    // The user's privacy setting applies to manual and automatic search.
+                    if (!getUserWebSearchEnabled()) chatBody.disableWebSearch = true;
+                    if (chatBody.disableWebSearch === true || !deploymentAvailability.webSearch) {
+                        delete chatBody.enableWebSearch;
                     }
 
                     // console.log("Chatbody:", chatBody);
@@ -1062,6 +1088,12 @@ export function useSendService() {
 
 
                         const eventOrderingMgr = new OutOfOrderResults();
+                        // Streamed snapshots of the conversation go out at most once per interval. Each read
+                        // loop flushes when it ends, so no pending snapshot can land after the dispatches
+                        // that follow and overwrite them.
+                        const streamUpdates = createStreamUpdateCoalescer<Conversation>({
+                            dispatch: (conversation) => homeDispatch({ field: 'selectedConversation', value: conversation }),
+                        });
 
                         while (!done) {
                             try {
@@ -1124,11 +1156,17 @@ export function useSendService() {
                                     ...updatedConversation,
                                     messages: updatedMessages,
                                 };
-                                homeDispatch({
-                                    field: 'selectedConversation',
-                                    value: updatedConversation,
-                                });
+                                streamUpdates.push(updatedConversation);
                             } catch (error: any) {
+                                if (controller.signal.aborted) {
+                                    // A stop keeps what was on screen when it was pressed: a snapshot that is still
+                                    // waiting is dropped, and the conversation is saved as it was last dispatched.
+                                    updatedConversation = streamUpdates.lastDispatched() ?? updatedConversation;
+                                    streamUpdates.dispose();
+                                } else {
+                                    // Any other read error dispatches the last snapshot before the save below.
+                                    streamUpdates.flush();
+                                }
                                 console.error(`❌ [STREAM] Error name: ${error?.name}, message: ${error?.message}`);
                                 console.error(`❌ [STREAM] Error stack:`, error?.stack);
 
@@ -1150,6 +1188,7 @@ export function useSendService() {
                                 return;
                             }
                         }
+                        streamUpdates.flush();
 
                         // Tool execution is handled by the backend for most tools
                         // For MCP tools, we handle execution client-side since MCP servers run locally
@@ -1410,11 +1449,9 @@ export function useSendService() {
                                         ...updatedConversation,
                                         messages: streamedMessages,
                                     };
-                                    homeDispatch({
-                                        field: 'selectedConversation',
-                                        value: updatedConversation,
-                                    });
+                                    streamUpdates.push(updatedConversation);
                                 }
+                                streamUpdates.flush();
 
                                 // Loop to handle multiple rounds of MCP tool calls
                                 // This allows unlimited tool call chains (e.g., install → create → execute → ...)
@@ -1603,8 +1640,9 @@ export function useSendService() {
                                             });
                                         updatedConversation = { ...updatedConversation, messages: streamedMsgs };
                                         currentMessages = streamedMsgs;
-                                        homeDispatch({ field: 'selectedConversation', value: updatedConversation });
+                                        streamUpdates.push(updatedConversation);
                                     }
+                                    streamUpdates.flush();
 
                                     continuationText = nextText;
                                     // Loop will continue if currentState.mcpToolCalls was populated by continuationMetaHandler
@@ -1637,6 +1675,11 @@ export function useSendService() {
                                 cleanupHomeState();
                                 resolve(continuationText);
                             } catch (error) {
+                                if (controller.signal.aborted) {
+                                    streamUpdates.dispose();
+                                } else {
+                                    streamUpdates.flush();
+                                }
                                 console.error("[MCP] Continuation request failed:", error);
                                 cleanupHomeState();
                                 resolve(text);
@@ -1900,7 +1943,9 @@ export function useSendService() {
         },
         [
             conversationsRef.current,
-            selectedConversation
+            selectedConversation,
+            featureFlags,
+            stableFeatureFlags,
         ],
     );
 

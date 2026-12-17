@@ -7,6 +7,7 @@ import { InfoBox } from "@/components/ReusableComponents/InfoBox";
 import Search from "@/components/Search";
 import { AddEmailWithAutoComplete } from "@/components/Emails/AddEmailsAutoComplete";
 import { normalizeFeatureFlagName } from "@/components/NewUI/shared/featureFlagName";
+import { CONNECTORS_LABEL } from "@/utils/app/admin";
 
 interface Props {
     features: FeatureFlagConfig;
@@ -224,13 +225,14 @@ export const FeatureFlagsTab: FC<Props> = ({features, setFeatures, ampGroups, am
                         </thead>
                         <tbody>
                         {Object.entries(features)
-                                .filter(([featureName, featureData]) => featureSearchTerm ? featureName.toLowerCase().includes(featureSearchTerm) : true)
+                                .filter(([featureName]) => featureName.toLowerCase().includes(featureSearchTerm) ||
+                                    (featureName === 'integrations' && CONNECTORS_LABEL.toLowerCase().includes(featureSearchTerm)))
                                 .sort(([nameA], [nameB]) => nameA.localeCompare(nameB))
                                 .map(([featureName, featureData], i: number) => (
                             <tr key={featureName} onMouseEnter={() => setHoveredfeature(i)} onMouseLeave={() => setHoveredfeature(-1)}>
                                 {/* Feature Name Column */}
-                                <td className="border border-neutral-500 px-4 py-2" id="featureTitle" title={featureName}>
-                                    <span id="featureTitleName" className="text-[0.95rem]">{camelToTitleCase(featureName)}</span>
+                                <td className="border border-neutral-500 px-4 py-2" id="featureTitle" title={featureName === 'integrations' ? CONNECTORS_LABEL : featureName}>
+                                    <span id="featureTitleName" className="text-[0.95rem]">{featureName === 'integrations' ? CONNECTORS_LABEL : camelToTitleCase(featureName)}</span>
                                 </td>
 
                                 {/* Status Button Column */}

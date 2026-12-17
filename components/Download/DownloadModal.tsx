@@ -1,7 +1,7 @@
 import HomeContext from "@/components/Home/home.context";
 import {Conversation, Message} from "@/types/chat";
 import React, {FC, useContext, useEffect, useRef, useState} from "react";
-import {IconDownload} from '@tabler/icons-react';
+import {IconAlertTriangle, IconDownload} from '@tabler/icons-react';
 import styled, {keyframes} from "styled-components";
 import {FiCommand} from "react-icons/fi";
 import {ConversionOptions, convert, waitForConvertedFile} from "@/services/downloadService";
@@ -55,6 +55,8 @@ export const DownloadModal: FC<DownloadModalProps> = (
     const [selectedMessagesState, setSelectedMessagesState] = useState<Message[]>([...selectedMessages]);
     const [selectedConversationsState, setSelectedConversations] = useState([...selectedConversations]);
     const [downloadUrl, setDownloadUrl] = useState<string|null>(null);
+    // Set when the file was made but the chosen template could not be applied
+    const [conversionWarning, setConversionWarning] = useState<string|null>(null);
 
     const [format, setFormat] = useState<string>("docx");
     const [includeMode, setIncludeMode] = useState<string>("assistant");
@@ -178,14 +180,17 @@ export const DownloadModal: FC<DownloadModalProps> = (
             statsService.downloadItemEvent(conversionOptions, downloadData);
 
             stopPollingRef.current = false;
+            setConversionWarning(null);
 
             if (result.success) {
                 const url = result.data.url;
                 const outcome = await waitForConvertedFile(url, result.data.errorUrl, {
+                    warningUrl: result.data.warningUrl,
                     shouldStop: () => stopPollingRef.current, // modal was closed
                 });
                 switch (outcome.status) {
                     case 'ready':
+                        setConversionWarning(outcome.warning ?? null);
                         setDownloadUrl(url);
                         setIsDownloading(false);
                         break;
@@ -228,12 +233,13 @@ export const DownloadModal: FC<DownloadModalProps> = (
         stopPollingRef.current = true;
         onCancel();
         setDownloadUrl(null);
+        setConversionWarning(null);
     }
 
     return (
         <Modal 
             width={() => window.innerWidth * (preDownload() ?  0.5 : 0.3)}
-            height={() => preDownload() && includeConversations ? window.innerHeight *  0.6 : 280}
+            height={() => preDownload() && includeConversations ? window.innerHeight *  0.6 : (conversionWarning ? 360 : 280)}
             transform={includeConversations ? "translateY(200px) !important" : ""}
             title={preDownload() ? "Download": ""}
             onCancel={onClose} 
@@ -251,14 +257,23 @@ export const DownloadModal: FC<DownloadModalProps> = (
                             </div>
                         ) :
                         ( downloadUrl != null ? (
-                            <div className="flex flex-row items-center justify-center mb-6 text-2xl button">
-                                <a href={downloadUrl || ""}
-                                   id="downloadClick"
-                                   className="bg-blue-500 hover:bg-green-500 text-white font-bold py-2 px-4 rounded"
-                                >
-                                    <IconDownload className="text-center w-full" size={34}/>
-                                    <h1>Click to Download</h1>
-                                </a>
+                            <div className="flex flex-col items-center justify-center mb-6">
+                                {conversionWarning &&
+                                    <div id="conversionWarning" role="alert"
+                                         className="mb-4 flex items-start gap-2 rounded border border-amber-500 bg-amber-50 dark:bg-amber-900/30 p-3 text-sm text-amber-900 dark:text-amber-200">
+                                        <IconAlertTriangle size={20} className="flex-shrink-0"/>
+                                        <span>{conversionWarning} Your file is ready, but it does not use the template you chose. Ask an administrator to check the template.</span>
+                                    </div>
+                                }
+                                <div className="flex flex-row items-center justify-center text-2xl button">
+                                    <a href={downloadUrl || ""}
+                                       id="downloadClick"
+                                       className="bg-blue-500 hover:bg-green-500 text-white font-bold py-2 px-4 rounded"
+                                    >
+                                        <IconDownload className="text-center w-full" size={34}/>
+                                        <h1>Click to Download</h1>
+                                    </a>
+                                </div>
                             </div>
                         ) : (
                             <div className="overflow-y-auto">
@@ -275,8 +290,7 @@ export const DownloadModal: FC<DownloadModalProps> = (
                                         onChange={(e) => {
                                             if(e.target.value === 'pptx' && powerPointTemplateOptions.length > 0){
                                                 setTemplateOptions(powerPointTemplateOptions);
-                                                const defaultTemplate = powerPointTemplateOptions.includes("vanderbilt_1.pptx") ? "vanderbilt_1.pptx" : powerPointTemplateOptions[0];
-                                                setTemplateSelection(defaultTemplate);
+                                                setTemplateSelection(powerPointTemplateOptions[0]);
                                             }
                                             else {
                                                 // Word, or PowerPoint with no templates available (pandoc's default deck is used).

@@ -42,12 +42,18 @@ import React, {
 import ReactDOM from 'react-dom';
 import { IconX } from '@tabler/icons-react';
 import HomeContext from '@/components/Home/home.context';
+import { fetchAllSystemIds } from '@/services/apiKeysService';
+import { toSystemUserIds } from '../views/assistant/groupAccessLists';
 import {
     buildEmailPool,
+    isSystemIdQuery,
     looksLikeEmail,
+    looksLikeRecipient,
     normalizeEmailPool,
     rankEmailSuggestions,
+    rankSystemIdSuggestions,
     splitEmailList,
+    systemIdQuery,
 } from './emailSuggestions';
 
 export interface EmailChipsInputProps {
@@ -79,6 +85,19 @@ export interface EmailChipsInputProps {
     inputRef?: React.RefObject<HTMLInputElement>;
     inputId?: string;
     ariaLabel?: string;
+    /**
+     * Also accept a System ID (the identity of a System API key, e.g. `TDX-iPaas-150125`),
+     * typed or pasted, for pickers where the backend accepts one (sharing). Off by default:
+     * other pickers (group members, API-key access) stay email-only.
+     */
+    allowSystemIds?: boolean;
+    /**
+     * With `allowSystemIds`: the System IDs offered when the box starts with "@". Omit to load
+     * the signed-in user's own System IDs the first time "@" is typed.
+     */
+    systemIds?: string[];
+    /** Turn typed-but-unconfirmed text into a chip when the field loses focus (or report why not). */
+    commitOnBlur?: boolean;
 }
 
 const fieldStyle: React.CSSProperties = {
@@ -111,7 +130,11 @@ export const EmailChipsInput: React.FC<EmailChipsInputProps> = ({
     inputRef,
     inputId,
     ariaLabel = 'Email addresses',
+    allowSystemIds = false,
+    systemIds,
+    commitOnBlur = false,
 }) => {
+    const acceptable = allowSystemIds ? looksLikeRecipient : looksLikeEmail;
     const {
         state: { amplifyUsers },
     } = useContext(HomeContext);
@@ -157,9 +180,27 @@ export const EmailChipsInput: React.FC<EmailChipsInputProps> = ({
         [allEmails?.join('|'), amplifyUsers, exclude],
     );
 
+    // "@" at the start of the box lists System IDs instead of addresses (where they are accepted).
+    const systemMode = allowSystemIds && isSystemIdQuery(input);
+    const [fetchedSystemIds, setFetchedSystemIds] = useState<string[] | null>(null);
+    useEffect(() => {
+        if (!systemMode || systemIds !== undefined || fetchedSystemIds !== null) return;
+        let cancelled = false;
+        fetchAllSystemIds()
+            .then((raw) => !cancelled && setFetchedSystemIds(toSystemUserIds(raw)))
+            .catch(() => !cancelled && setFetchedSystemIds([]));
+        return () => {
+            cancelled = true;
+        };
+    }, [systemMode, systemIds, fetchedSystemIds]);
+
     const suggestions = useMemo(
-        () => rankEmailSuggestions(available, input),
-        [available, input],
+        () =>
+            systemMode
+                ? rankSystemIdSuggestions(systemIds ?? fetchedSystemIds ?? [], systemIdQuery(input), selected)
+                : rankEmailSuggestions(available, input),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [systemMode, systemIds, fetchedSystemIds, available, input, selected.join('|')],
     );
 
     const isOpen = showSuggestions && suggestions.length > 0;
@@ -190,10 +231,16 @@ export const EmailChipsInput: React.FC<EmailChipsInputProps> = ({
     /** Confirm typed text — reports why it was rejected, unlike addMember. */
     const commitTyped = useCallback(
         (raw: string) => {
-            const candidate = raw.trim().replace(/,/g, '');
+            let candidate = raw.trim().replace(/,/g, '');
+            // "@" only asks for the System ID list; the id itself never includes it.
+            if (allowSystemIds) candidate = candidate.replace(/^@\s*/, '');
             if (!candidate) return;
-            if (!looksLikeEmail(candidate)) {
-                onError?.('Please enter a valid email address');
+            if (!acceptable(candidate)) {
+                onError?.(
+                    allowSystemIds
+                        ? 'Please enter a valid email address or System ID'
+                        : 'Please enter a valid email address',
+                );
                 return;
             }
             if (alreadyHas(candidate)) {
@@ -203,7 +250,7 @@ export const EmailChipsInput: React.FC<EmailChipsInputProps> = ({
             }
             addMember(candidate);
         },
-        [addMember, alreadyHas, onError, setInput],
+        [acceptable, addMember, allowSystemIds, alreadyHas, onError, setInput],
     );
 
     const removeMember = (email: string) => {
@@ -352,13 +399,16 @@ export const EmailChipsInput: React.FC<EmailChipsInputProps> = ({
                     updateDropdownPos();
                     setShowSuggestions(true);
                 }}
+                onBlur={() => {
+                    if (commitOnBlur && !disabled && input.trim()) commitTyped(input);
+                }}
                 onPaste={(e) => {
                     const parts = splitEmailList(e.clipboardData.getData('text'));
                     if (parts.length < 2) return; // single token → normal typing path
                     e.preventDefault();
                     const additions: string[] = [];
                     for (const part of parts) {
-                        if (!looksLikeEmail(part)) continue;
+                        if (!acceptable(part)) continue;
                         if (alreadyHas(part) || additions.includes(part)) continue;
                         additions.push(part);
                     }
@@ -394,7 +444,7 @@ export const EmailChipsInput: React.FC<EmailChipsInputProps> = ({
                         );
                         if (exact) {
                             addMember(exact);
-                        } else if (looksLikeEmail(input)) {
+                        } else if (acceptable(input)) {
                             commitTyped(input);
                         } else if (input.trim() && suggestions.length > 0) {
                             addMember(suggestions[0]);

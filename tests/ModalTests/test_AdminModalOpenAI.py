@@ -45,8 +45,8 @@ class AccountModalTests(BaseTest):
         
         admin_tabs = self.wait.until(EC.presence_of_all_elements_located((By.ID, "tabName")))
         self.assertGreater(len(admin_tabs), 1, "Expected multiple buttons with ID 'tabName'")
-        admin_supported_models_tab = next((tab for tab in admin_tabs if tab.text == "OpenAi Endpoints"), None)
-        self.assertIsNotNone(admin_supported_models_tab, "The 'OpenAi Endpoints' tab should be present")
+        admin_supported_models_tab = next((tab for tab in admin_tabs if tab.text == "LLM Endpoints"), None)
+        self.assertIsNotNone(admin_supported_models_tab, "The 'LLM Endpoints' tab should be present")
         admin_supported_models_tab.click()
         
         time.sleep(5)

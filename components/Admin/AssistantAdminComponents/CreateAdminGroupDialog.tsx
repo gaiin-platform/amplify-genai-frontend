@@ -110,6 +110,7 @@ export const CreateAdminDialog: FC<CreateProps> = ({ createGroup, onClose, allEm
                                 value={groupName}
                                 onChange={(e) => setGroupName(e.target.value)}
                                 rows={1}
+                                autoFocus
                             />
                         </>
 
@@ -124,6 +125,7 @@ export const CreateAdminDialog: FC<CreateProps> = ({ createGroup, onClose, allEm
                                 allEmails={allEmails}
                                 processEmailEntries={processEmailEntries}
                                 amplifyUsers={amplifyUsers}
+                                autoFocus={false}
                             />
                         </div>
                         <AmpGroupsSysUsersSelection
@@ -300,6 +302,7 @@ interface MemberAccessProps {
     processEmailEntries: (entries: string[]) => void;
     amplifyUsers?: { [key: string]: string };
     width?: string;
+    autoFocus?: boolean;
 }
 
 export const accessInfoBox = <InfoBox color='#085bd6' content={
@@ -315,7 +318,7 @@ export const accessInfoBox = <InfoBox color='#085bd6' content={
     </span>}
 />
 
-export const AddMemberAccess: FC<MemberAccessProps> = ({ groupMembers, setGroupMembers, allEmails, processEmailEntries, amplifyUsers = {}, width = '500px' }) => {
+export const AddMemberAccess: FC<MemberAccessProps> = ({ groupMembers, setGroupMembers, allEmails, processEmailEntries, amplifyUsers = {}, width = '500px', autoFocus = true }) => {
     const [hoveredUser, setHoveredUser] = useState<string | null>(null);
 
     const handleRemoveUser = (username: string) => {
@@ -347,6 +350,7 @@ export const AddMemberAccess: FC<MemberAccessProps> = ({ groupMembers, setGroupM
             allEmails={allEmails || []}
             handleUpdateEmails={handleUpdateEmails}
             displayEmails={false}
+            autoFocus={autoFocus}
         />
 
         {Object.keys(groupMembers).length > 0 &&

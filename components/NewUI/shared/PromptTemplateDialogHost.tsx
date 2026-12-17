@@ -13,8 +13,8 @@
  *
  * So ownership moves up here. Launchers fire the `amplifyUsePromptTemplate`
  * window event with the template in `detail.prompt` and are then free to close
- * themselves; this host is mounted once by `home.tsx`'s new-UI layout block, as a
- * sibling of `NewSettingsModal`, so the popup survives.
+ * themselves. The New UI layout in `home.tsx` keeps this host mounted when a
+ * launcher closes so the popup survives.
  *
  * SINGLE-PORTAL ARCHITECTURE
  * --------------------------

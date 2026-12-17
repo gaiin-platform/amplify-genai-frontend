@@ -12,6 +12,8 @@ interface EmailModalProps {
     onPaste?: (pastedText: string) => boolean;
     onSuggestionSelected?: (suggestion: string) => void;
     validationState?: 'valid' | 'invalid' | 'neutral';
+    // Focus the input when it mounts. Turn off inside long scrolling dialogs, where it scrolls the dialog down to the input.
+    autoFocus?: boolean;
 }
 
 // UUID pattern — never display these raw to users
@@ -53,7 +55,8 @@ export const EmailsAutoComplete: FC<EmailModalProps> = ({
     onBlur,
     onPaste,
     onSuggestionSelected,
-    validationState = 'neutral'
+    validationState = 'neutral',
+    autoFocus = true
 }) => {
     const { state: { amplifyUsers } } = useContext(HomeContext);
     const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -148,7 +151,7 @@ export const EmailsAutoComplete: FC<EmailModalProps> = ({
                 type="text"
                 value={input}
                 placeholder={addMultipleUsers ? 'Add people by email…' : 'Search by email…'}
-                autoFocus
+                autoFocus={autoFocus}
                 onChange={(e) => {
                     setInput(e.target.value.toLowerCase());
                 }}

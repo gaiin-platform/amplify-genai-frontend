@@ -41,6 +41,12 @@ export const promptForData = async (chatEndpoint:string, messages: Message[], mo
 
         const response = await sendChatRequestWithDocuments(chatEndpoint, chatBody, controller.signal);
 
+        // A failed request carries the error message as its body; that text is not the model's answer.
+        if (!response.ok) {
+            console.error("Error prompting for data: ", await response.text());
+            return null;
+        }
+
         const responseData = response.body;
         const reader = responseData ? responseData.getReader() : null;
         const decoder = new TextDecoder();

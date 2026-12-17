@@ -1,40 +1,53 @@
 /**
- * HalloweenControls — always-visible bottom-right corner control on the landing
- * page (October only) so users can find the Halloween opt-outs without hunting
- * through Settings.
+ * SeasonalControls — always-visible bottom-right corner control on the landing
+ * page so users can find a seasonal theme's opt-outs without hunting through
+ * Settings. Shared by the Halloween and Thanksgiving themes.
  *
  * Collapsed: a small labelled pill ("🎃 Halloween effects").
  * Expanded:  a popover with two switches —
- *   • Halloween theme  (everything)
- *   • Bat swarm on send (just the send transition; disabled while theme is off)
+ *   • <Holiday> theme      (everything)
+ *   • <Send transition>    (just the send animation; disabled while theme is off)
  *
  * The pill stays visible even after the theme is turned off, so it can be turned
  * back on from the same place.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { ToggleSwitch } from '@/components/NewUI/shared/ToggleSwitch';
-import {
-  getHalloweenPartEnabled,
-  setHalloweenPartEnabled,
-  USER_HALLOWEEN_EFFECTS_CHANGED_EVENT,
-} from '@/components/NewUI/shared/userHalloweenEffects';
 
-export const HalloweenControls: React.FC = () => {
+export interface SeasonalControlsConfig {
+  /** Prefix for element ids, e.g. "hw" or "tg". */
+  idPrefix: string;
+  icon: string;
+  /** "Halloween effects" */
+  title: string;
+  themeLabel: string;
+  themeHint: string;
+  sendLabel: string;
+  sendHint: string;
+  /** Accent used for the pill's border/glow, as "r,g,b". */
+  accentRgb: string;
+  getEnabled: (part: 'theme' | 'send') => boolean;
+  setEnabled: (part: 'theme' | 'send', enabled: boolean) => void;
+  changedEvent: string;
+}
+
+export const SeasonalControls: React.FC<{ config: SeasonalControlsConfig }> = ({ config }) => {
+  const { idPrefix, icon, title, themeLabel, themeHint, sendLabel, sendHint, accentRgb, getEnabled, setEnabled, changedEvent } = config;
   const [open, setOpen] = useState(false);
   const [themeOn, setThemeOn] = useState(true);
-  const [swarmOn, setSwarmOn] = useState(true);
+  const [sendOn, setSendOn] = useState(true);
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Read prefs after mount (localStorage) and stay in sync with Settings → General.
   useEffect(() => {
     const sync = () => {
-      setThemeOn(getHalloweenPartEnabled('theme'));
-      setSwarmOn(getHalloweenPartEnabled('swarm'));
+      setThemeOn(getEnabled('theme'));
+      setSendOn(getEnabled('send'));
     };
     sync();
-    window.addEventListener(USER_HALLOWEEN_EFFECTS_CHANGED_EVENT, sync);
-    return () => window.removeEventListener(USER_HALLOWEEN_EFFECTS_CHANGED_EVENT, sync);
-  }, []);
+    window.addEventListener(changedEvent, sync);
+    return () => window.removeEventListener(changedEvent, sync);
+  }, [getEnabled, changedEvent]);
 
   // Close on outside click / Escape.
   useEffect(() => {
@@ -68,7 +81,7 @@ export const HalloweenControls: React.FC = () => {
       {open && (
         <div
           role="dialog"
-          aria-label="Halloween effects"
+          aria-label={title}
           style={{
             width: 280,
             background: 'var(--bg-raised)',
@@ -80,29 +93,25 @@ export const HalloweenControls: React.FC = () => {
         >
           <div style={{ ...row, borderBottom: '1px solid var(--border-subtle)' }}>
             <div>
-              <div id="hw-ctl-theme" style={{ fontSize: 13, color: 'var(--text-primary)' }}>Halloween theme</div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                Pumpkin, bats, cobweb and fog
-              </div>
+              <div id={`${idPrefix}-ctl-theme`} style={{ fontSize: 13, color: 'var(--text-primary)' }}>{themeLabel}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{themeHint}</div>
             </div>
             <ToggleSwitch
               checked={themeOn}
-              onChange={(v) => setHalloweenPartEnabled('theme', v)}
-              aria-labelledby="hw-ctl-theme"
+              onChange={(v) => setEnabled('theme', v)}
+              aria-labelledby={`${idPrefix}-ctl-theme`}
             />
           </div>
           <div style={{ ...row, opacity: themeOn ? 1 : 0.5 }}>
             <div>
-              <div id="hw-ctl-swarm" style={{ fontSize: 13, color: 'var(--text-primary)' }}>Bat swarm on send</div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                Bats fly across when you send
-              </div>
+              <div id={`${idPrefix}-ctl-send`} style={{ fontSize: 13, color: 'var(--text-primary)' }}>{sendLabel}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{sendHint}</div>
             </div>
             <ToggleSwitch
-              checked={themeOn && swarmOn}
+              checked={themeOn && sendOn}
               disabled={!themeOn}
-              onChange={(v) => setHalloweenPartEnabled('swarm', v)}
-              aria-labelledby="hw-ctl-swarm"
+              onChange={(v) => setEnabled('send', v)}
+              aria-labelledby={`${idPrefix}-ctl-send`}
             />
           </div>
         </div>
@@ -124,13 +133,13 @@ export const HalloweenControls: React.FC = () => {
           cursor: 'pointer',
           color: 'var(--text-secondary, var(--text-primary))',
           background: 'var(--bg-raised)',
-          border: `1px solid ${themeOn ? 'rgba(249,115,22,.45)' : 'var(--border-subtle)'}`,
-          boxShadow: themeOn ? '0 0 14px -4px rgba(249,115,22,.55)' : 'none',
+          border: `1px solid ${themeOn ? `rgba(${accentRgb},.45)` : 'var(--border-subtle)'}`,
+          boxShadow: themeOn ? `0 0 14px -4px rgba(${accentRgb},.55)` : 'none',
           transition: 'border-color 150ms ease, box-shadow 150ms ease',
         }}
       >
-        <span aria-hidden="true" style={{ filter: themeOn ? 'none' : 'grayscale(1)' }}>🎃</span>
-        {themeOn ? 'Halloween effects' : 'Halloween effects: off'}
+        <span aria-hidden="true" style={{ filter: themeOn ? 'none' : 'grayscale(1)' }}>{icon}</span>
+        {themeOn ? title : `${title}: off`}
       </button>
     </div>
   );

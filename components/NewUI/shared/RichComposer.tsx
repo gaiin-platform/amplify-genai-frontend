@@ -51,6 +51,12 @@ export interface RichComposerHandle {
   setHTML: (html: string) => void;
   /** Append plain text as composer content without invoking clipboard paste handling. */
   appendText: (text: string) => void;
+  /**
+   * Replace the content with a markdown string (the format getValue returns): lines become
+   * text, ``` fenced sections become code blocks. The DOM is built from text nodes only, so
+   * markup in the string stays inert text. Fires onChange but never onSend.
+   */
+  setText: (markdown: string) => void;
 }
 
 interface RichComposerProps {
@@ -149,6 +155,46 @@ function domToMarkdown(editor: HTMLElement): string {
   });
 
   return parts.join('\n').trim();
+}
+
+/**
+ * Build editor DOM from a markdown string (inverse of domToMarkdown). Everything is
+ * created with createElement/createTextNode, so the string is never parsed as HTML.
+ * A ``` line with a later closing ``` line becomes a code block; an unclosed one stays text.
+ */
+function markdownToNodes(markdown: string): DocumentFragment {
+  const frag = document.createDocumentFragment();
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
+  let textLines: string[] = [];
+  const flushText = () => {
+    if (textLines.length === 0) return;
+    const div = document.createElement('div');
+    textLines.forEach((line, index) => {
+      if (index > 0) div.appendChild(document.createElement('br'));
+      if (line) div.appendChild(document.createTextNode(line));
+    });
+    frag.appendChild(div);
+    textLines = [];
+  };
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].trim() === '```') {
+      const close = lines.findIndex((line, j) => j > i && line.trim() === '```');
+      if (close !== -1) {
+        flushText();
+        const block = document.createElement('div');
+        block.className = CODE_BLOCK_CLS;
+        block.setAttribute('spellcheck', 'false');
+        block.setAttribute('data-placeholder', 'Type code here…');
+        block.textContent = ZWS + lines.slice(i + 1, close).join('\n');
+        frag.appendChild(block);
+        i = close;
+        continue;
+      }
+    }
+    textLines.push(lines[i]);
+  }
+  flushText();
+  return frag;
 }
 
 /** Place cursor at the end of `el` */
@@ -340,6 +386,13 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
           setHasContent(t.length > 0);
           onChange?.(t);
         }
+      },
+      setText: (markdown: string) => {
+        const editor = editorRef.current;
+        if (!editor) return;
+        editor.replaceChildren(markdownToNodes(markdown));
+        if (document.activeElement === editor) setCursorAtEnd(editor);
+        updateHasContent();
       },
       appendText: (text: string) => {
         const editor = editorRef.current;

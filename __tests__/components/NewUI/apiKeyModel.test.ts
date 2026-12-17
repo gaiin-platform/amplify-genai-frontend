@@ -3,7 +3,7 @@
  * what a save sends, who may edit/rotate, and the Full access semantics.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   accessChips,
   buildRateLimit,
@@ -276,6 +276,11 @@ describe('filterAndSortKeys', () => {
   ];
   const base = { search: '', status: 'All' as const, sort: 'name' as const };
   const ids = (ks: any[]) => ks.map((k) => k.api_owner_id);
+
+  // filterAndSortKeys reads the real clock (keyStatus -> isKeyExpired) and takes no `now`, so pin it. Without this the
+  // fixture key expiring 2026-12-01 turned "expired" in real time and the Inactive filter started returning it.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(NOW); });
+  afterEach(() => { vi.useRealTimers(); });
 
   it('sorts by name (case-insensitive), last accessed (newest first), expiration (soonest, none last)', () => {
     expect(ids(filterAndSortKeys(keys, base))).toEqual(['2', '3', '1']);

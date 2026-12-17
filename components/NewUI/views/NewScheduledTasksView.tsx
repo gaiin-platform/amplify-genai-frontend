@@ -47,6 +47,7 @@ import {
 } from '@tabler/icons-react';
 
 import HomeContext from '@/components/Home/home.context';
+import { ConfirmDialog } from '@/components/NewUI/shared/ConfirmDialog';
 import { InfoTooltip } from '@/components/NewUI/shared/InfoTooltip';
 import { SearchInput } from '@/components/NewUI/shared/SearchInput';
 import { ToggleSwitch } from '@/components/NewUI/shared/ToggleSwitch';
@@ -133,8 +134,8 @@ const TYPE_ICON: Record<ScheduledTaskType, React.ReactNode> = {
 
 // ── Small shared primitives (matching NewAssistantsView / NewLibraryView) ──────
 
-const FieldLabel: React.FC<{ children: React.ReactNode; htmlFor?: string }> = ({ children, htmlFor }) => (
-    <label htmlFor={htmlFor} className="mb-1.5 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>{children}</label>
+const FieldLabel: React.FC<{ children: React.ReactNode; htmlFor?: string; id?: string }> = ({ children, htmlFor, id }) => (
+    <label id={id} htmlFor={htmlFor} className="mb-1.5 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>{children}</label>
 );
 
 const textFieldClass = "w-full h-9 px-3 rounded-[8px] text-[13px] border focus:outline-none focus:ring-2 focus:ring-[--accent] focus:ring-offset-1 transition-colors";
@@ -364,6 +365,8 @@ export const NewScheduledTasksView: React.FC = () => {
     const [selectedTask, setSelectedTask] = useState<ScheduledTask>(initTask ?? emptyTask());
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isDeletingId, setIsDeletingId] = useState<string | null>(null);
+    // The task the user clicked the trash icon of; nothing is deleted until they confirm in the dialog.
+    const [pendingDelete, setPendingDelete] = useState<{ taskId: string; taskName: string } | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [isViewingLogs, setIsViewingLogs] = useState(false);
     const [isLoadingLogs, setIsLoadingLogs] = useState(false);
@@ -389,7 +392,9 @@ export const NewScheduledTasksView: React.FC = () => {
     const [notifyEmailsInput, setNotifyEmailsInput] = useState('');
 
     const [allTasks, setAllTasks] = useState<ScheduledTaskPreview[]>([]);
-    const [isLoadingTasks, setIsLoadingTasks] = useState(false);
+    // Starts true: the list is read as soon as the page mounts, and until that returns the page must show
+    // placeholders, not "No scheduled tasks yet" (the first paint happens before the mount effect runs).
+    const [isLoadingTasks, setIsLoadingTasks] = useState(true);
     const [isLoadingTask, setIsLoadingTask] = useState(false);
     const [search, setSearch] = useState('');
     const [typeFilter, setTypeFilter] = useState<string>('All');
@@ -550,8 +555,7 @@ export const NewScheduledTasksView: React.FC = () => {
         }
     };
 
-    const handleDeleteTask = async (taskId: string, e: React.MouseEvent) => {
-        e.stopPropagation();
+    const handleDeleteTask = async (taskId: string) => {
         setIsDeletingId(taskId);
         const result = await deleteScheduledTask(taskId);
         if (result.success) {
@@ -880,6 +884,7 @@ export const NewScheduledTasksView: React.FC = () => {
             }
             return (
                 <select
+                    aria-labelledby="scheduled-task-target-label"
                     disabled={enforced}
                     value={selectedTask.objectInfo?.objectId ?? ''}
                     onChange={(e) => setSelectedTask({ ...selectedTask, objectInfo: { objectId: e.target.value, objectName: prompts.find((p: Prompt) => p.data?.assistant?.definition.assistantId === e.target.value)?.name || '' } })}
@@ -1394,7 +1399,7 @@ export const NewScheduledTasksView: React.FC = () => {
                                     </select>
                                 </div>
                                 <div title={isDisabled() ? 'This task has been preconfigured and cannot be changed.' : ''}>
-                                    <FieldLabel>Assistant or action</FieldLabel>
+                                    <FieldLabel id="scheduled-task-target-label">Assistant or action</FieldLabel>
                                     {getObjectSelector()}
                                 </div>
                             </div>
@@ -1511,7 +1516,7 @@ export const NewScheduledTasksView: React.FC = () => {
                                                 isSelected={selectedTask.taskId === task.taskId}
                                                 isDeleting={isDeletingId === task.taskId}
                                                 onClick={() => handleLoadTask(task.taskId)}
-                                                onDelete={(e) => handleDeleteTask(task.taskId, e)}
+                                                onDelete={(e) => { e.stopPropagation(); setPendingDelete({ taskId: task.taskId, taskName: task.taskName || 'Untitled task' }); }}
                                             />
                                         ))}
                                     </div>
@@ -1549,6 +1554,19 @@ export const NewScheduledTasksView: React.FC = () => {
                     {isViewingLogs ? renderLogsPanel() : renderEditorPanel()}
                 </div>
             </div>
+
+            <ConfirmDialog
+                isOpen={pendingDelete !== null}
+                title="Delete scheduled task?"
+                message={<>Are you sure you want to delete &quot;{pendingDelete?.taskName}&quot;? This cannot be undone.</>}
+                confirmLabel="Delete"
+                onConfirm={() => {
+                    const target = pendingDelete;
+                    setPendingDelete(null);
+                    if (target) void handleDeleteTask(target.taskId);
+                }}
+                onCancel={() => setPendingDelete(null)}
+            />
         </div>
     );
 };

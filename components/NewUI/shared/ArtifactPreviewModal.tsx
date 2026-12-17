@@ -43,7 +43,17 @@ export const ArtifactPreviewModal: React.FC<Props> = ({
 
   useEffect(() => {
     setMounted(true);
-    closeRef.current?.focus();
+  }, []);
+
+  // The modal renders nothing until `mounted`, so the close button only exists after that commit.
+  // Focus it then, once. This must not live in the key-handler effect below: that effect re-runs
+  // whenever `onClose` changes identity (the caller passes an inline arrow), which would pull
+  // focus back to the close button on every parent re-render.
+  useEffect(() => {
+    if (mounted) closeRef.current?.focus();
+  }, [mounted]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };

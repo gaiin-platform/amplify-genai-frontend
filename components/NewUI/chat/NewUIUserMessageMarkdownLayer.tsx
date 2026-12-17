@@ -55,6 +55,7 @@ import { IconCheck, IconCopy } from '@tabler/icons-react';
 import HomeContext from '@/components/Home/home.context';
 import { Message } from '@/types/chat';
 import { stripLargeTextPlaceholders } from '@/components/NewUI/shared/attachmentTypes';
+import { sameHostEntries } from '@/components/NewUI/chat/domObserverUtils';
 
 // ─── Inline remark-breaks plugin ─────────────────────────────────────────────
 
@@ -194,13 +195,18 @@ export const USER_MD_COMPONENTS = {
 /** Collapse threshold from spec §5: "collapse when rendered height > 380px". */
 const COLLAPSE_THRESHOLD_PX = 380;
 
+/** Module-level so ReactMarkdown receives the same plugin list on every render. */
+const USER_MD_REMARK_PLUGINS = [remarkInlineBreaks as any];
+
 // ─── Per-message markdown + collapse component ───────────────────────────────
 
 interface UserMsgMarkdownProps {
   content: string;
 }
 
-const UserMsgMarkdown: React.FC<UserMsgMarkdownProps> = ({ content }) => {
+// Memoized: the layer re-renders on every HomeContext change (every streamed
+// token), and an unchanged user message must not re-run ReactMarkdown.
+const UserMsgMarkdown = React.memo(function UserMsgMarkdown({ content }: UserMsgMarkdownProps) {
   const innerRef = useRef<HTMLDivElement>(null);
   const [needsCollapse, setNeedsCollapse] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -272,7 +278,7 @@ const UserMsgMarkdown: React.FC<UserMsgMarkdownProps> = ({ content }) => {
       {/* The collapsible wrapper — styled inline for the mask/max-height animation */}
       <div ref={innerRef} style={innerStyle}>
         <ReactMarkdown
-          remarkPlugins={[remarkInlineBreaks as any]}
+          remarkPlugins={USER_MD_REMARK_PLUGINS}
           components={USER_MD_COMPONENTS as any}
         >
           {content}
@@ -293,7 +299,7 @@ const UserMsgMarkdown: React.FC<UserMsgMarkdownProps> = ({ content }) => {
       )}
     </div>
   );
-};
+});
 
 // ─── Portal host tracking ─────────────────────────────────────────────────────
 
@@ -388,7 +394,9 @@ export const NewUIUserMessageMarkdownLayer: React.FC = () => {
       nextEntries.push({ key, hostEl, content });
     }
 
-    setHostEntries(nextEntries);
+    // Keep the previous array when nothing changed, so an idle rescan does not
+    // re-render the layer.
+    setHostEntries((prev) => (sameHostEntries(prev, nextEntries) ? prev : nextEntries));
   }, []);
 
   // ── Attach MutationObserver on .chatcontainer (same pattern as ActionLayer) ─

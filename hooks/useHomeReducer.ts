@@ -3,6 +3,7 @@ import {HomeInitialState} from "@/components/Home/home.state";
 import {Conversation, Message} from "@/types/chat";
 import {condenseForConversationHistory} from "@/utils/app/conversation";
 import {v4 as uuidv4} from "uuid";
+import {appendStatus} from "@/utils/app/statusMerge";
 
 // Extracts property names from initial state of reducer to allow typesafe dispatch objects
 export type FieldNames<T> = {
@@ -202,7 +203,8 @@ export const useHomeReducer = ({ initialState }: { initialState: HomeInitialStat
 
     if (action.type === 'append') {
       const curr = state[action.field] as [];
-      return { ...state, [action.field]: [...curr, action.value], workspaceDirty: dirty };
+      const next = action.field === 'status' ? appendStatus(curr, action.value) : [...curr, action.value];
+      return { ...state, [action.field]: next, workspaceDirty: dirty };
     }
 
     if (action.type === 'remove') {

@@ -1,0 +1,44 @@
+{
+  "name": "amplify-e2e",
+  "private": true,
+  "license": "MIT",
+  "description": "Playwright and service checks for driving and testing a deployed Amplify environment from a laptop. Isolated from the app's dependencies.",
+  "scripts": {
+    "login": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/save-session.mjs",
+    "test": "playwright test",
+    "test:local": "E2E_ENV=local playwright test",
+    "store-credentials": "./scripts/store-credentials.sh",
+    "check-credentials": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-credentials.mjs",
+    "test:unit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"lib/**/*.test.ts\"",
+    "typecheck": "tsc -p tsconfig.json",
+    "login:resource": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/login-resource.mjs",
+    "test:resource": "E2E_PIPELINE=1 playwright test",
+    "test:api": "E2E_PIPELINE=1 playwright test --project=api",
+    "test:mock": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"lib/**/*.mock.test.ts\"",
+    "test:areas": "E2E_PIPELINE=1 playwright test --project=chromium --grep @areas",
+    "test:chat": "E2E_PIPELINE=1 playwright test --project=chromium --grep @chat",
+    "test:settings": "E2E_PIPELINE=1 playwright test --project=chromium --grep @settings",
+    "test:assistants": "E2E_PIPELINE=1 playwright test --project=chromium --grep @assistants",
+    "test:scheduled": "E2E_PIPELINE=1 playwright test --project=chromium --grep @scheduled",
+    "test:depth": "E2E_PIPELINE=1 playwright test --project=chromium tests/depth",
+    "verify": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify.mjs",
+    "test:session": "E2E_PIPELINE=1 playwright test --project=chromium --grep @session",
+    "test:models": "E2E_PIPELINE=1 playwright test --project=chromium --grep @models",
+    "test:smoke": "E2E_PIPELINE=1 playwright test --project=chromium --grep @smoke",
+    "services": "python3 services/run.py",
+    "services:edge": "python3 services/run.py --no-aws",
+    "test:services": "python3 -m unittest discover -s services/tests -t services",
+    "gen:manifest": "python3 services/tools/gen_manifest.py",
+    "janitor": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/janitor.mjs",
+    "coverage": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/coverage.mjs",
+    "check:manifest": "python3 services/tools/gen_manifest.py --check"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

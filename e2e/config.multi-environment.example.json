@@ -1,0 +1,42 @@
+{
+  "defaultEnvironment": "dev",
+  "environments": {
+    "dev": {
+      "url": "https://dev.example.org",
+      "kind": "dev",
+      "expectedUser": "<email, username or name the app shows for the DEV test account>",
+      "role": "user",
+      "login": { "adapter": "identifier-first-example" },
+      "services": {
+        "allowedAccountIds": ["<AWS account id of the DEV environment only>"],
+        "region": "<aws region, e.g. us-east-2>",
+        "stage": "dev",
+        "stackPrefix": "<backend stack prefix>",
+        "repos": { "backend": "/path/to/your/backend/checkout" }
+      }
+    },
+    "staging": {
+      "url": "https://staging.example.org",
+      "kind": "staging",
+      "expectedUser": "<email, username or name the app shows for the STAGING test account>",
+      "role": "user",
+      "login": { "adapter": "manual" },
+      "expectedAreas": ["Library", "Workflows"],
+      "expectedSections": ["Skills"],
+      "services": {
+        "allowedAccountIds": ["<AWS account id of the STAGING environment only>"],
+        "region": "<aws region, e.g. us-east-2>",
+        "stage": "staging",
+        "stackPrefix": "<backend stack prefix>",
+        "deployBranch": "<optional: git branch deployed to staging>"
+      }
+    },
+    "campus-live": {
+      "url": "https://app.example.org",
+      "kind": "prod",
+      "expectedUser": "<email, username or name the app shows for the PRODUCTION test account>",
+      "role": "user",
+      "login": { "adapter": "manual" }
+    }
+  }
+}

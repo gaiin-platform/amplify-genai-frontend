@@ -27,6 +27,7 @@ import { IconVariable, IconInfoCircle } from '@tabler/icons-react';
 import { Prompt } from '@/types/prompt';
 import { CreationModalShell } from '@/components/NewUI/shared/CreationModalShell';
 import { ToggleSwitch } from '@/components/NewUI/shared/ToggleSwitch';
+import { PromptOptimizerButton } from '@/components/NewUI/shared/PromptOptimizerButton';
 import { parsePromptVariables, parsePromptVariableValues, getType, getName } from '@/utils/app/prompts';
 
 // ── Info tooltip for the Variables section heading ────────────────────────────
@@ -369,6 +370,14 @@ export const NewUIPromptCreationModal: React.FC<NewUIPromptCreationModalProps> =
           <label htmlFor="pt-creation-content" style={{ ...labelStyle, marginBottom: 0 }}>
             Prompt
           </label>
+
+          {/* Auto left margin keeps it beside Insert Variable under space-between */}
+          <PromptOptimizerButton
+            mode="promptTemplate"
+            value={content}
+            onChange={handleContentChange}
+            style={{ marginLeft: 'auto', marginRight: 6 }}
+          />
 
           {/* ── "Insert Variable" button ─────────────────────────────── */}
           <button

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useTranslation } from 'next-i18next';
 import Head from 'next/head';
 import { Tab, TabSidebar } from "@/components/TabSidebar/TabSidebar";
@@ -17,6 +17,7 @@ import {
     cleanConversationHistory,
 } from '@/utils/app/clean';
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_TEMPERATURE } from '@/utils/app/const';
+import { inheritedSystemPrompt } from '@/utils/app/systemPromptSelection';
 import {
     saveConversations,
     saveConversationDirect,
@@ -35,6 +36,7 @@ import {
 import { getArchiveNumOfDays, getHiddenGroupFolders, saveFolders } from '@/utils/app/folders';
 import { savePrompts } from '@/utils/app/prompts';
 import { getSettings, saveSettings } from '@/utils/app/settings';
+import { getActiveSupportEmail, normalizeDocumentationUrl } from '@/utils/app/deploymentContact';
 import { storageGet, storageGetStrict, storageSet } from '@/utils/app/storage';
 import { getAccounts } from "@/services/accountService";
 
@@ -76,13 +78,15 @@ import { DEFAULT_ASSISTANT } from '@/types/assistant';
 import { deleteAssistant, listAssistants, listLayeredAssistants } from '@/services/assistantService';
 import { LayeredAssistant } from '@/types/layeredAssistant';
 import { filterAstsByFeatureFlags, getAssistant, isAssistant, syncAssistants } from '@/utils/app/assistants';
+import { isImportedAssistantPrompt } from '@/utils/app/importedAssistants';
+import { listSavedImportedAssistants, saveImportedAssistants } from '@/services/importedAssistantsService';
 import { CONVERSATION_SAVE_CONFLICT_EVENT, fetchAllRemoteConversations, fetchRemoteConversation, replayPendingConversationSync, setConversationSyncUser, uploadConversation } from '@/services/remoteConversationService';
 import {killRequest as killReq} from "@/services/chatService";
 import { addDateAttribute, getFullTimestamp, getDateName } from '@/utils/app/date';
 import HomeContext, {  ClickContext, Processor } from './home.context';
 import { ReservedTags } from '@/types/tags';
-import { noCoaAccount } from '@/types/accounts';
-import { noRateLimit, normalizeRateLimits } from '@/types/rateLimit';
+import { getDefaultAccount, noCoaAccount } from '@/types/accounts';
+import { normalizeRateLimits } from '@/types/rateLimit';
 import { fetchAstAdminGroups } from '@/services/groupsService';
 import { contructGroupData } from '@/utils/app/groups';
 import { getAllArtifacts } from '@/services/artifactsService';
@@ -107,12 +111,12 @@ import { NewLogin } from '@/components/NewUI/home/NewLogin';
 import { ChatsListView } from '@/components/NewUI/views/ChatsListView';
 import { NewLibraryView } from '@/components/NewUI/views/NewLibraryView';
 import { ConversationViewShell } from '@/components/NewUI/chat/ConversationViewShell';
-import { NewSettingsModal } from '@/components/NewUI/settings/NewSettingsModal';
 import { PromptTemplateDialogHost } from '@/components/NewUI/shared/PromptTemplateDialogHost';
 import { LayeredBuilderHost } from '@/components/NewUI/shared/LayeredBuilderHost';
 import { AssistantAdminUIHost } from '@/components/NewUI/shared/AssistantAdminUIHost';
 import { UIPreferenceBanner, getUIPreference, setUIPreference, type UIPreference } from '@/components/NewUI/UIPreferenceBanner';
 import { useStableFeatureFlags } from '@/components/NewUI/shared/useStableFeatureFlags';
+import { planReselectOfOpenChat } from '@/components/NewUI/shared/sidebarActiveChat';
 import { NotebookFeatureGate } from '@/components/NewUI/shared/NotebookFeatureGate';
 import { NewUiRolloutGate } from '@/components/NewUI/shared/NewUiRolloutGate';
 import { getBrandName } from '@/utils/whiteLabel/branding';
@@ -131,6 +135,12 @@ import { LiveHomeStateMirror } from '@/components/NewUI/shared/LiveHomeStateMirr
 import { ChatBusyNoticeHost } from '@/components/NewUI/shared/ChatBusyNoticeHost';
 import { AnnouncementBanner } from '@/components/NewUI/shared/AnnouncementBanner';
 import { isConversationStreaming, getStreamingConversationIds } from '@/hooks/useChatSendService';
+import {
+    createLatestRequestTracker,
+    isRestoreScope,
+    isSelectionStale,
+    markUserInteraction,
+} from '@/components/NewUI/shared/lastViewedChat';
 
 const LoadingIcon = styled(Icon3dCubeSphere)`
   color: lightgray;
@@ -174,19 +184,6 @@ const Home = ({
     // Initialize after mount so localStorage is available
     useEffect(() => {
         setUiPreference(getUIPreference());
-    }, []);
-
-    // New UI ⌘, shortcut — opens settings modal
-    const [newUiSettingsSection, setNewUiSettingsSection] = useState<string | null>(null);
-    useEffect(() => {
-        const handler = (e: KeyboardEvent) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === ',') {
-                e.preventDefault();
-                setNewUiSettingsSection('general');
-            }
-        };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
     }, []);
 
     const [dataDisclosure, setDataDisclosure] = useState<{url: string, html: string | null}|null>(null);
@@ -388,12 +385,32 @@ const Home = ({
     }, [session, router]);
 
 
+    // Lets a slow conversation download notice that the user has moved on (picked another
+    // chat or started a new one) so it does not overwrite them when it finally lands.
+    const selectionTracker = useMemo(() => createLatestRequestTracker(), []);
+
     const handleSelectConversation = async (conversation: Conversation) => {
+        // The restore's own call is exempt (see runAsRestore); everything else is the user.
+        markUserInteraction();
+        const fromRestore = isRestoreScope();
+        const selectionToken = selectionTracker.begin();
+        // Stale = a newer selection / new chat began, or (restore only) the user took over.
+        const isStale = () => isSelectionStale(selectionTracker, selectionToken, fromRestore);
         statsService.openConversationsEvent();
         window.dispatchEvent(new CustomEvent('openArtifactsTrigger', { detail: { isOpen: false}} ));
         window.dispatchEvent(new Event('cleanupApiKeys'));
         // if we click on the conversation we are already on, then dont do anything
-        if (selectedConversation && (conversation.id === selectedConversation.id) && isRemoteConversation(selectedConversation)) return;
+        // (from another page, still go back to the chat view)
+        const reselect = planReselectOfOpenChat(
+            page,
+            selectedConversation,
+            conversation.id,
+            !!selectedConversation && isRemoteConversation(selectedConversation),
+        );
+        if (reselect.skip) {
+            if (reselect.setPageToChat) dispatch({ field: 'page', value: 'chat' });
+            return;
+        }
         //loading 
         //old conversations that do not have IsLocal are automatically local
         if (!('isLocal' in conversation)) {
@@ -413,6 +430,8 @@ const Home = ({
             newSelectedConv = conversationWithUncompressedMessages(cloneDeep(conversation));
         }
         setLoadingMessage('');
+
+        if (isStale()) return;
 
         if (newSelectedConv) {
             //add last used assistant if there was one used else should be removed
@@ -436,6 +455,7 @@ const Home = ({
                     key: 'model',
                     value: validModel,
                 })
+                if (isStale()) return;
             }
 
             dispatch({ field: 'page', value: 'chat' });
@@ -596,6 +616,8 @@ const Home = ({
     // CONVERSATION OPERATIONS  --------------------------------------------
 
     const handleNewConversation = async (params: any = {}) => {
+        markUserInteraction();
+        selectionTracker.supersede(); // a download still in flight must not replace this chat
         const { assistant: paramAssistant, ...conversationParams } = params;
         dispatch({ field: 'selectedAssistant', value: paramAssistant ?? DEFAULT_ASSISTANT });
         dispatch({ field: 'page', value: 'chat' })
@@ -617,8 +639,9 @@ const Home = ({
             name: t('New Conversation'),
             messages: [],
             model: lastConversation?.model ?? (defaultModelId ? availableModels[defaultModelId] : Object.values(availableModels)[0]),
-            prompt: DEFAULT_SYSTEM_PROMPT,
+            prompt: inheritedSystemPrompt(lastConversation?.prompt, promptsRef.current),
             temperature: lastConversation?.temperature ?? DEFAULT_TEMPERATURE,
+            ...(lastConversation?.maxTokens ? { maxTokens: lastConversation.maxTokens } : {}),
             folderId: folder.id,
             promptTemplate: null,
             isLocal: getIsLocalStorageSelection(storageSelection),
@@ -918,9 +941,7 @@ const Home = ({
             try {
                 const response = await getAccounts();
                 if (response.success) {
-                    const defaultAccount = response.data.find((account: any) => account.isDefault);
-                    if (defaultAccount && !defaultAccount.rateLimit) defaultAccount.rateLimit = noRateLimit; 
-                    dispatch({ field: 'defaultAccount', value: defaultAccount || noCoaAccount});  
+                    dispatch({ field: 'defaultAccount', value: getDefaultAccount(response.data) });
                     return;
                 } else {
                     console.log("Failed to fetch accounts.");
@@ -957,10 +978,10 @@ const Home = ({
                 const response = await getUserAppConfigs();
                 if (response.success) {
                     const data = response.data;
-                    if (AdminConfigTypes.EMAIL_SUPPORT in data) {
-                        const emailData = data[AdminConfigTypes.EMAIL_SUPPORT];
-                        if (emailData && emailData.isActive && emailData.email) dispatch({ field: 'supportEmail', value: emailData.email});  
-                    }
+                    dispatch({
+                        field: 'supportEmail',
+                        value: getActiveSupportEmail(data[AdminConfigTypes.EMAIL_SUPPORT]),
+                    });
                     if (AdminConfigTypes.AI_EMAIL_DOMAIN in data) {
                         const emailDomain = data[AdminConfigTypes.AI_EMAIL_DOMAIN];
                         dispatch({ field: 'aiEmailDomain', value: emailDomain});  
@@ -992,12 +1013,10 @@ const Home = ({
                         }
                         
                     }
-                    if (AdminConfigTypes.USER_DOCUMENTATION_URL in data) {
-                        const docUrl = data[AdminConfigTypes.USER_DOCUMENTATION_URL];
-                        if (docUrl) {
-                            dispatch({ field: 'userDocumentationUrl', value: docUrl });
-                        }
-                    }
+                    dispatch({
+                        field: 'userDocumentationUrl',
+                        value: normalizeDocumentationUrl(data[AdminConfigTypes.USER_DOCUMENTATION_URL]) ?? '',
+                    });
                     if (AdminConfigTypes.DEFAULT_TIMEZONE in data) {
                         const tz = data[AdminConfigTypes.DEFAULT_TIMEZONE];
                         if (tz) {
@@ -1245,8 +1264,20 @@ const Home = ({
         const fetchAssistants = async (promptList:Prompt[], foldersList: FolderInterface[]) => {
             console.log("Fetching Assistants...");
             try {
-                const assistants = await listAssistants();
-                if (assistants) return syncAssistants(assistants, promptList, foldersList.map(f => f.id));
+                const [assistants, savedImported] = await Promise.all([listAssistants(), listSavedImportedAssistants()]);
+                if (assistants) {
+                    const synced = await syncAssistants(assistants, promptList, foldersList.map(f => f.id), savedImported ?? []);
+                    // Imported assistants only kept in this browser (imported before they were saved server-side, or by a
+                    // path that does not save) are uploaded so they follow the user. Skipped if the read failed.
+                    if (savedImported) {
+                        const savedIds = new Set(savedImported.map((p: Prompt) => p.id));
+                        // (assistants the server already lists, such as ones shared with the user, are not imports)
+                        const listedIds = new Set(assistants.map((a: any) => a.id));
+                        const notSaved = synced.filter((p: Prompt) => isImportedAssistantPrompt(p) && !savedIds.has(p.id) && !listedIds.has(p.id));
+                        if (notSaved.length > 0) saveImportedAssistants(notSaved);
+                    }
+                    return synced;
+                }
             } catch (e) {
                 console.log("Failed to  list assistants: ", e);
             }
@@ -1562,8 +1593,9 @@ const Home = ({
                     name: t('New Conversation'),
                     messages: [],
                     model: (defaultModel ?? {id:'', name: '', description: '', inputContextWindow: 0, supportsImages: false, supportsReasoning: false}) as Model, 
-                    prompt: DEFAULT_SYSTEM_PROMPT,
+                    prompt: inheritedSystemPrompt(lastConversation?.prompt, promptsRef.current),
                     temperature: lastConversation?.temperature ?? DEFAULT_TEMPERATURE,
+                    ...(lastConversation?.maxTokens ? { maxTokens: lastConversation.maxTokens } : {}),
                     folderId: folder.id,
                     promptTemplate: null,
                     isLocal: getIsLocalStorageSelection(storageSelection),
@@ -1964,19 +1996,9 @@ const Home = ({
                                     )}
                                 </div>
 
-                                {/* ⌘, global settings shortcut for new UI */}
-                                {newUiSettingsSection !== null && (
-                                    <NewSettingsModal
-                                        openToSection={newUiSettingsSection}
-                                        onClose={() => setNewUiSettingsSection(null)}
-                                    />
-                                )}
-
-                                {/* "Use this prompt template" popup. Mounted here, as a
-                                    sibling of the settings modal rather than inside it, so
-                                    the launcher (Settings → Prompt Templates) can close
-                                    itself without unmounting the popup. Renders nothing
-                                    until the amplifyUsePromptTemplate event fires. */}
+                                {/* Keep the prompt template host in the Home shell so the
+                                    popup opened by amplifyUsePromptTemplate survives when
+                                    Settings closes. */}
                                 <PromptTemplateDialogHost />
                                 {/* Layered Assistant Builder — listens for openLayeredBuilderTrigger.
                                     The event's only classic-UI listener is UserMenu, which is not

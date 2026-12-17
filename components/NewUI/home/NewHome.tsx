@@ -28,9 +28,12 @@ import toast from 'react-hot-toast';
 import HomeContext from '@/components/Home/home.context';
 import { blockIfOtherChatGenerating } from '@/hooks/useChatSendService';
 import { RichComposer, type RichComposerHandle } from '@/components/NewUI/shared/RichComposer';
+import { useComposerDraft } from '@/components/NewUI/shared/useComposerDraft';
+import { NEW_CHAT_SLOT } from '@/utils/app/composerDrafts';
+import { markUserInteraction } from '@/components/NewUI/shared/lastViewedChat';
 import { handleFile } from '@/components/Chat/AttachFile';
 import { FileDropOverlay, useFileDropTarget } from '@/components/NewUI/shared/FileDropZone';
-import { getFileExtension, processDragDropFiles, validateFile } from '@/utils/fileHandler';
+import { getFileExtension, normalizePastedFile, processDragDropFiles, validateFile } from '@/utils/fileHandler';
 import { COMMON_DISALLOWED_FILE_EXTENSIONS, DEFAULT_SYSTEM_PROMPT, DEFAULT_TEMPERATURE } from '@/utils/app/const';
 import { buildPromptWithInstruction } from '@/components/NewUI/shared/customInstructions';
 import { AttachedDocument } from '@/types/attacheddocument';
@@ -52,11 +55,23 @@ import {
 } from '@/components/NewUI/home/HalloweenHero';
 import { useStableFeatureFlags } from '@/components/NewUI/shared/useStableFeatureFlags';
 import { releaseBatSwarm } from '@/components/NewUI/home/batSwarm';
-import { HalloweenControls } from '@/components/NewUI/home/HalloweenControls';
 import {
   getHalloweenPartEnabled,
   USER_HALLOWEEN_EFFECTS_CHANGED_EVENT,
 } from '@/components/NewUI/shared/userHalloweenEffects';
+import { activeSeasonalTheme } from '@/components/NewUI/home/seasonalTheme';
+import {
+  ThanksgivingBackdrop,
+  ThanksgivingGreeting,
+  THANKSGIVING_PLACEHOLDER,
+} from '@/components/NewUI/home/ThanksgivingHero';
+import { releaseLeafGust } from '@/components/NewUI/home/leafGust';
+import { SeasonalControls } from '@/components/NewUI/home/SeasonalControls';
+import { HALLOWEEN_CONTROLS, THANKSGIVING_CONTROLS } from '@/components/NewUI/home/seasonalControlsConfig';
+import {
+  getThanksgivingPartEnabled,
+  USER_THANKSGIVING_EFFECTS_CHANGED_EVENT,
+} from '@/components/NewUI/shared/userThanksgivingEffects';
 import {
   UIAttachment,
   createUIAttachmentFromDoc,
@@ -76,7 +91,10 @@ import { isRealAssistant } from '@/components/NewUI/shared/useConversationAssist
 import { getUserDefaultModelId, USER_DEFAULT_MODEL_CHANGED_EVENT } from '@/components/NewUI/shared/userDefaultModel';
 import { getUserDefaultEffort, USER_DEFAULT_EFFORT_CHANGED_EVENT } from '@/components/NewUI/shared/userDefaultEffort';
 import { maxTokensForRequest } from '@/components/NewUI/shared/outputTokenBudget';
-import { CONVERSATION_CONNECTOR_ACTIONS_KEY } from '@/components/NewUI/shared/conversationConnectorActions';
+import { CONVERSATION_CONNECTOR_ACTIONS_KEY, NEW_CHAT_ACTIONS_KEY } from '@/components/NewUI/shared/conversationConnectorActions';
+import { getConversationChatTools, toggleManualChatTool, withConversationChatTools, type ManualChatTool } from '@/components/NewUI/shared/conversationChatTools';
+import { useChatActionSendGate } from '@/components/NewUI/shared/useChatActionSendGate';
+import { useSavedChatContext } from '@/components/NewUI/shared/useSavedChatContext';
 import {
   CONVERSATION_WORKFLOW_KEY,
   type ConversationWorkflow,
@@ -117,26 +135,39 @@ export const NewHome: React.FC = () => {
   const enforcedModelId = activeAssistant?.definition?.data?.model as string | undefined;
 
   const composerRef = useRef<RichComposerHandle>(null);
-  // Seasonal theme — gated by the `halloween` feature flag (off unless an admin enables it).
-  // Users can opt out in Settings → General (or via the corner pill).
+  // Unsent text of the new-chat box: one shared slot (a blank chat's id changes on every load).
+  const composerDraft = useComposerDraft(composerRef, NEW_CHAT_SLOT);
+  // Seasonal themes — each gated by its own feature flag (`halloween` / `thanksgiving`),
+  // off unless an admin enables it (see seasonalTheme.ts). Users can opt out in
+  // Settings → General (or via the corner pill).
   const stableFlags = useStableFeatureFlags();
   // Upload gating must agree with the ⊕ menu (stable flags), not raw `{}`-until-loaded state.
   const featureFlags = stableFlags;
   const halloweenFlag = isHalloweenSeason(stableFlags);
-  const [inHalloweenSeason, setInHalloweenSeason] = useState(false);
   const [isHalloween, setIsHalloween] = useState(false);
   const [batSwarmOn, setBatSwarmOn] = useState(false);
   useEffect(() => {
     const sync = () => {
-      const season = halloweenFlag;
-      setInHalloweenSeason(season);
-      setIsHalloween(season && getHalloweenPartEnabled('theme'));
+      setIsHalloween(halloweenFlag && getHalloweenPartEnabled('theme'));
       setBatSwarmOn(getHalloweenPartEnabled('swarm'));
     };
     sync();
     window.addEventListener(USER_HALLOWEEN_EFFECTS_CHANGED_EVENT, sync);
     return () => window.removeEventListener(USER_HALLOWEEN_EFFECTS_CHANGED_EVENT, sync);
   }, [halloweenFlag]);
+  // Thanksgiving — same pattern, gated by the `thanksgiving` feature flag.
+  const thanksgivingFlag = activeSeasonalTheme(stableFlags) === 'thanksgiving';
+  const [isThanksgiving, setIsThanksgiving] = useState(false);
+  const [leafGustOn, setLeafGustOn] = useState(false);
+  useEffect(() => {
+    const sync = () => {
+      setIsThanksgiving(thanksgivingFlag && getThanksgivingPartEnabled('theme'));
+      setLeafGustOn(getThanksgivingPartEnabled('gust'));
+    };
+    sync();
+    window.addEventListener(USER_THANKSGIVING_EFFECTS_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(USER_THANKSGIVING_EFFECTS_CHANGED_EVENT, sync);
+  }, [thanksgivingFlag]);
   const [hasContent, setHasContent] = useState(false);
 
   useEffect(() => {
@@ -316,6 +347,8 @@ export const NewHome: React.FC = () => {
   }, [attachmentCount, scheduleFitHeading]);
   // thumbUrl object-URLs to revoke on remove/send
   const thumbUrlsRef = useRef<Record<string, string>>({});
+  // Original File per doc id, so a failed upload can be retried.
+  const originalFilesRef = useRef<Record<string, File>>({});
   // Backing AttachedDocuments (for send payload)
   const [attachedDocs, setAttachedDocs] = useState<AttachedDocument[]>([]);
 
@@ -363,6 +396,17 @@ export const NewHome: React.FC = () => {
 
   const handleSetMetadata = useCallback((doc: AttachedDocument, metadata: any) => {
     setAttachedDocs((prev) => prev.map((d) => (d.id === doc.id ? { ...d, metadata } : d)));
+  }, []);
+
+  // handleFile calls this when an upload/processing step fails for good. Without it
+  // the card would sit at "uploading" forever and its S3 key — set before the PUT
+  // finishes — would still look sendable.
+  const handleUploadFailed = useCallback((doc: AttachedDocument | undefined, message: string) => {
+    if (!doc) return;
+    setAttachedDocs((prev) => prev.filter((d) => d.id !== doc.id));
+    setUIAttachments((prev) =>
+      prev.map((a) => (a.id === doc.id ? { ...a, status: 'failed' as const, error: message } : a)),
+    );
   }, []);
 
   const handleRemoveAttachment = (id: string) => {
@@ -516,14 +560,25 @@ export const NewHome: React.FC = () => {
         intercepted = true;
         const thumbUrl = makethumbUrl(file);
         if (thumbUrl) thumbUrlsRef.current[doc.id] = thumbUrl;
+        originalFilesRef.current[doc.id] = file; // kept so a failed upload can be retried
       }
       addDocument(doc);
     };
     handleFile(
       file, wrappedAdd, handleUploadProgress, handleSetKey, handleSetMetadata,
       () => {}, featureFlags.uploadDocuments ?? false, undefined, false, {}, [],
+      undefined, handleUploadFailed,
     );
-  }, [addDocument, handleUploadProgress, handleSetKey, handleSetMetadata, featureFlags.uploadDocuments]);
+  }, [addDocument, handleUploadProgress, handleSetKey, handleSetMetadata, handleUploadFailed, featureFlags.uploadDocuments]);
+
+  /** Retry a failed upload: drop the failed card and re-submit the original file. */
+  const handleRetryAttachment = (id: string) => {
+    const file = originalFilesRef.current[id];
+    if (!file) return;
+    delete originalFilesRef.current[id];
+    handleRemoveAttachment(id);
+    addFileToRail(file);
+  };
 
   /**
    * Intake for a batch of files, from the picker or from a drop onto the pane.
@@ -580,6 +635,24 @@ export const NewHome: React.FC = () => {
   }, []);
 
   const [selectedActions, setSelectedActions] = useState<SelectedAction[]>([]);
+  const savedContext = useSavedChatContext(page === 'chat' ? selectedConversation : null, handleUpdateSelectedConversation);
+  const [actionsDialog, setActionsDialog] = useState<'browse' | 'configure' | null>(null);
+  useEffect(() => {
+    if (page === 'chat' && sessionStorage.getItem(NEW_CHAT_ACTIONS_KEY)) {
+      sessionStorage.removeItem(NEW_CHAT_ACTIONS_KEY);
+      setActionsDialog('browse');
+    }
+  }, [page, selectedConversation?.id]);
+  const [draftChatTools, setDraftChatTools] = useState<ManualChatTool[]>([]);
+  const draftConversation = page === 'chat' ? selectedConversation : null;
+  const selectedChatTools = draftConversation ? getConversationChatTools(draftConversation) : draftChatTools;
+  const toggleChatTool = (tool: ManualChatTool) => {
+    if (draftConversation) {
+      handleUpdateSelectedConversation(withConversationChatTools(draftConversation, toggleManualChatTool(selectedChatTools, tool)));
+    } else {
+      setDraftChatTools((current) => toggleManualChatTool(current, tool));
+    }
+  };
   const selectedActionsRef = useRef(selectedActions);
   selectedActionsRef.current = selectedActions;
   // A chat carries a workflow OR connector actions, never both: attaching one detaches the other.
@@ -603,15 +676,34 @@ export const NewHome: React.FC = () => {
 
 
   // ── Send ──────────────────────────────────────────────────────────────────
-  const handleSend = (markdown: string) => {
+  const sendWithActions = (selectedActions: SelectedAction[], markdown = '') => {
     const trimmed = markdown.trim();
     const readyAttachments = uiAttachments.filter((a) => a.status !== 'failed');
     if (!trimmed && readyAttachments.length === 0) return;
+    const contextBlock = savedContext.getBlockReason();
+    if (contextBlock) {
+      toast.error(contextBlock);
+      return false;
+    }
+    // Enter calls this directly, bypassing the Send button's canSend gate. An
+    // attachment's S3 key exists before its upload finishes, so sending now would
+    // reference a file that isn't in S3 yet (the backend then hits NoSuchKey and
+    // the model never sees the image). Hold the draft instead.
+    if (uiAttachments.some((a) => a.status === 'uploading')) {
+      toast.error('Please wait for attachments to finish uploading.');
+      return false; // RichComposer keeps the draft only on an explicit false
+    }
+    if (uiAttachments.some((a) => a.status === 'failed')) {
+      toast.error('An attachment failed to upload. Retry or remove it to send.');
+      return false;
+    }
     // Another chat is still answering: keep the draft and ask the user to wait.
     if (blockIfOtherChatGenerating(selectedConversation?.id)) return false; // RichComposer keeps the draft only on an explicit false
     // Halloween: bats burst from the composer and sweep over the transition to
     // the chat view. Fire-and-forget on document.body — never delays the send.
     if (isHalloween && batSwarmOn) releaseBatSwarm();
+    // Thanksgiving: a gust of leaves (and a hurrying turkey) sweeps over the same transition.
+    if (isThanksgiving && leafGustOn) releaseLeafGust();
     const pastedAttachments = readyAttachments.filter((a) => a.kind === 'paste');
     const pastedMessage = buildPastedTextMessage(trimmed, pastedAttachments);
     // Docs whose S3 upload finished (doc.key set by handleFile's onSetKey).
@@ -812,9 +904,10 @@ export const NewHome: React.FC = () => {
       // { field: 'selectedConversation', value: convBase } atomically.
       // ConversationComposer's sync effects on model.id and data.reasoningLevel
       // will immediately see the user's landing-page choices.
-      handleUpdateSelectedConversation(convBase);
+      handleUpdateSelectedConversation(withConversationChatTools(convBase, selectedChatTools));
 
       composerRef.current?.clear();
+      composerDraft.discard();
       setHasContent(false);
       setAttachedDocs([]);
       setUIAttachments([]);
@@ -822,7 +915,8 @@ export const NewHome: React.FC = () => {
       thumbUrlsRef.current = {};
       return;
     }
-    handleNewConversation({
+    handleNewConversation(withConversationChatTools({
+      ...savedContext.draft,
       prompt: buildPromptWithInstruction(DEFAULT_SYSTEM_PROMPT),
       ...(selectedModelId && availableModels[selectedModelId]
         ? { model: availableModels[selectedModelId] }
@@ -831,9 +925,8 @@ export const NewHome: React.FC = () => {
       // off `selectedConversation.data?.reasoningLevel` (:629-644) and turns it
       // into `options.reasoningLevel` / `disableReasoning`. Set it here or the
       // picker is decorative and the backend applies its own default.
-      // ConversationViewShell's applyWebSearch spreads `conversation.data`, so
-      // this survives the web-search/skills write that follows.
       data: {
+        ...savedContext.draft.data,
         reasoningLevel: selectedEffort,
         [CONVERSATION_CONNECTOR_ACTIONS_KEY]: selectedActions,
         ...(selectedWorkflowRef.current ? { [CONVERSATION_WORKFLOW_KEY]: selectedWorkflowRef.current } : {}),
@@ -855,8 +948,11 @@ export const NewHome: React.FC = () => {
       // silently detaches the assistant the user tagged on this composer — the
       // chip disappeared and the first message was sent as a plain chat.
       ...(activeAssistant ? { assistant: activeAssistant } : {}),
-    });
+    }, selectedChatTools));
+    setDraftChatTools([]);
+    savedContext.clearDraft();
     composerRef.current?.clear();
+    composerDraft.discard();
     setHasContent(false);
     setAttachedDocs([]);
     setUIAttachments([]);
@@ -864,24 +960,14 @@ export const NewHome: React.FC = () => {
     Object.values(thumbUrlsRef.current).forEach((u) => URL.revokeObjectURL(u));
     thumbUrlsRef.current = {};
   };
+  const handleSend = useChatActionSendGate(selectedActions, selectedConversation?.id, () => composerRef.current?.getValue(), sendWithActions);
 
   // Send enabled when text OR at least one ready attachment (spec §1)
   const allUploaded = uiAttachments.every(
     (a) => a.status !== 'uploading',
   );
   const canSend = (hasContent || uiAttachments.some((a) => a.status === 'ready')) && allUploaded;
-
-  // ⌘U global shortcut
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.metaKey && e.key === 'u') {
-        e.preventDefault();
-        fileInputRef.current?.click();
-      }
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, []);
+  const savedContextBlock = savedContext.getBlockReason();
 
   // Wire openNewUISettingsSection event (dispatched by AttachMenu connectors/skills)
   useEffect(() => {
@@ -901,13 +987,16 @@ export const NewHome: React.FC = () => {
       // space left under the announcement banner). If the composer ever can't fit
       // even after shrinking, the pane scrolls rather than clipping the toolbar.
       ref={paneRef}
-      className={`relative flex-1 min-h-0 flex flex-col items-center justify-start bg-[--bg-app] overflow-x-hidden overflow-y-auto${isHalloween ? ' hw-active' : ''}`}
+      className={`relative flex-1 min-h-0 flex flex-col items-center justify-start bg-[--bg-app] overflow-x-hidden overflow-y-auto${isHalloween ? ' hw-active' : ''}${isThanksgiving ? ' tg-active' : ''}`}
       style={{ fontFamily: 'Inter, sans-serif' }}
       {...dropHandlers}
     >
       {isHalloween && <HalloweenBackdrop />}
-      {/* Visible opt-out — stays in October even after the theme is turned off */}
-      {inHalloweenSeason && <HalloweenControls />}
+      {/* Visible opt-out — stays while the flag is on, even after the theme is turned off */}
+      {halloweenFlag && <SeasonalControls config={HALLOWEEN_CONTROLS} />}
+      {isThanksgiving && <ThanksgivingBackdrop />}
+      {/* Visible opt-out — stays while the flag is on, even after the theme is turned off */}
+      {thanksgivingFlag && <SeasonalControls config={THANKSGIVING_CONTROLS} />}
       {/* Drop anywhere on the landing pane → attaches to the composer */}
       {isFileDragOver && (
         <FileDropOverlay
@@ -932,7 +1021,14 @@ export const NewHome: React.FC = () => {
           space before anything else is squeezed. 24px is the minimum top gap. */}
       <div
         aria-hidden="true"
-        style={{ flex: `0 1000 max(72px, 26vh)`, minHeight: PANE_EDGE_MARGIN }}
+        style={{
+          // Thanksgiving's greeting is ~4x taller than the default (turkey + headline +
+          // subtitle), so a fixed 26vh offset pushes the group toward the bottom edge.
+          // Instead share the leftover space above/below it (see the bottom spacer),
+          // keeping the same slight lift above true centre. Still shrinks first.
+          flex: isThanksgiving ? '1 1000 0px' : `0 1000 max(72px, 26vh)`,
+          minHeight: PANE_EDGE_MARGIN,
+        }}
       />
 
       {/* Content column — flex child that shrinks to the height left in the
@@ -953,6 +1049,8 @@ export const NewHome: React.FC = () => {
             <div ref={headingInnerRef}>
               {isHalloween ? (
                 <HalloweenGreeting />
+              ) : isThanksgiving ? (
+                <ThanksgivingGreeting />
               ) : (
                 <div className="flex items-center gap-3 mb-8 justify-center">
                   <AmplifyLogo size={40} radius={6} />
@@ -1003,6 +1101,7 @@ export const NewHome: React.FC = () => {
             attachments={uiAttachments}
             onRemove={handleRemoveAttachment}
             onEdit={handleEditPastedAttachment}
+            onRetry={handleRetryAttachment}
             onPreview={(id, rect) => {
               setPreviewId(id);
               setPreviewOriginRect(rect);
@@ -1014,12 +1113,17 @@ export const NewHome: React.FC = () => {
             ref={composerRef}
             onSend={handleSend}
             onChange={(value) => {
+              composerDraft.onChange();
+              if (value.trim().length > 0) markUserInteraction(); // typing stops the last-chat restore
               setHasContent(value.trim().length > 0);
               scheduleFitHeading();
             }}
             onLargePaste={handleLargePaste}
-            onImagePaste={addFileToRail}
-            placeholder={isHalloween ? HALLOWEEN_PLACEHOLDER : 'Ask anything…'}
+            onImagePaste={(file) => {
+              // Pasted files often arrive with no name or a wrong/empty type.
+              void normalizePastedFile(file).then(addFileToRail);
+            }}
+            placeholder={isHalloween ? HALLOWEEN_PLACEHOLDER : isThanksgiving ? THANKSGIVING_PLACEHOLDER : 'Ask anything…'}
             // No fixed cap: the editor grows with its content and is limited only
             // by the space left in the pane (card shrinks → this scrolls). With
             // attachments present keep up to ~3 lines of usable editing room —
@@ -1040,8 +1144,9 @@ export const NewHome: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             {/* Left: ⊕ attach menu + active chips */}
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <AttachMenu
+                savedContext={savedContext}
                 isNewChat
                 onAddFiles={() => fileInputRef.current?.click()}
                 onAddFromLibrary={attachLibraryFiles}
@@ -1049,6 +1154,10 @@ export const NewHome: React.FC = () => {
                 onAddIntegrationFile={(file) => addFileToRail(file)}
                 selectedActions={selectedActions}
                 onActionsChange={updateSelectedActions}
+                selectedChatTools={selectedChatTools}
+                onToggleChatTool={toggleChatTool}
+                actionsDialog={actionsDialog}
+                onActionsDialogChange={setActionsDialog}
                 selectedSkillIds={selectedSkillIds}
                 onSkillIdsChange={updateSelectedSkillIds}
                 selectedWorkflow={selectedWorkflow}
@@ -1058,20 +1167,26 @@ export const NewHome: React.FC = () => {
               />
 
               {/* Active toggle chips */}
-              <AttachMenuChips
-                assistantName={activeAssistantName}
-                onRemoveAssistant={() => dispatch({ field: 'selectedAssistant', value: DEFAULT_ASSISTANT })}
-                selectedActions={selectedActions}
-                onRemoveActions={() => setSelectedActions([])}
-                selectedSkillIds={selectedSkillIds}
-                onRemoveSkills={() => updateSelectedSkillIds([])}
-                selectedWorkflow={selectedWorkflow}
-                onRemoveWorkflow={() => updateSelectedWorkflow(null)}
-              />
+              <div className="flex min-w-0 items-center gap-2 overflow-x-auto [scrollbar-width:thin]">
+                <AttachMenuChips
+                  savedContext={savedContext}
+                  assistantName={activeAssistantName}
+                  onRemoveAssistant={() => dispatch({ field: 'selectedAssistant', value: DEFAULT_ASSISTANT })}
+                  selectedActions={selectedActions}
+                  onRemoveActions={() => updateSelectedActions([])}
+                  onConfigureActions={() => setActionsDialog('configure')}
+                  selectedChatTools={selectedChatTools}
+                  onToggleChatTool={toggleChatTool}
+                  selectedSkillIds={selectedSkillIds}
+                  onRemoveSkills={() => updateSelectedSkillIds([])}
+                  selectedWorkflow={selectedWorkflow}
+                  onRemoveWorkflow={() => updateSelectedWorkflow(null)}
+                />
+              </div>
             </div>
 
             {/* Right: send button + model picker at the composer edge */}
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <ModelPicker
                 selectedModelId={selectedModelId}
                 selectedEffort={selectedEffort}
@@ -1090,7 +1205,9 @@ export const NewHome: React.FC = () => {
 
               {canSend && (
                 <button
-                  className="flex h-[32px] w-[32px] items-center justify-center rounded-[8px]"
+                  type="button"
+                  disabled={!!savedContextBlock}
+                  className="flex h-[32px] w-[32px] items-center justify-center rounded-[8px] disabled:opacity-50"
                   style={{
                     background: 'var(--accent)',
                     color: 'var(--accent-fg)',
@@ -1098,7 +1215,7 @@ export const NewHome: React.FC = () => {
                   }}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => { const md = composerRef.current?.getValue() ?? ''; handleSend(md); }}
-                  title="Send (Enter)"
+                  title={savedContextBlock || 'Send (Enter)'}
                   aria-label="Send message"
                 >
                   <IconArrowUp size={18} strokeWidth={2.5} />
@@ -1109,6 +1226,9 @@ export const NewHome: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Bottom spacer — Thanksgiving only; pairs with the top spacer to centre the group. */}
+      {isThanksgiving && <div aria-hidden="true" style={{ flex: '1.3 0 0px' }} />}
 
       {/* Attachment preview overlay */}
       {previewId && (

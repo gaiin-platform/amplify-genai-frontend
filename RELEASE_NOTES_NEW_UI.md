@@ -78,6 +78,7 @@ The New UI is off until `newUi` is on. The backend serves the flag, so the backe
 | `amplifyHelper` | Feature Flags | off | A base flag. Shows the Amplify Helper tab under Assistants. See `docs/AMPLIFY_HELPER_GUIDE.md`. |
 | `notebook` | Feature Flags | not present | **Not** a backend base flag: an admin must create it with **Add Feature**. Only an explicit `true` turns it on. |
 | `halloween` | Feature Flags | not present | **Not** a base flag: create it with **Add Feature**. Seasonal theme. Only an explicit `true` turns it on. |
+| `thanksgiving` | Feature Flags | not present | **Not** a base flag: create it with **Add Feature**. Seasonal theme. Only an explicit `true` turns it on. If both seasonal flags are on, November shows Thanksgiving and other months show Halloween. |
 | `mcp`, `skills`, `webSearch`, `artifacts`, `scheduledTasks`, `createAssistantWorkflows` and other existing flags | Feature Flags | per backend | The New UI honors them. For example, the Workflows sidebar item appears only with `createAssistantWorkflows`, and Scheduled tasks need `scheduledTasks`. |
 | `deploymentFeatures` | Admin, Deployment tab | see below | Deployment-wide availability and UI policy (new). |
 | `systemPrompts` | Admin, System Prompts tab | built-in prompts | Editable system prompts (new). |
@@ -92,9 +93,11 @@ The New UI is off until `newUi` is on. The backend serves the flag, so the backe
 | `availability.webSearch` | on | Web search. |
 | `availability.codeInterpreter` | on | Code interpreter. |
 | `allowClassicUiSwitch` | on | Whether users may use the Classic UI. |
-| `routingEnabled` | off | Automatic model routing for ordinary chat (not network routing). |
+| `routingEnabled` | on | Automatic feature routing for ordinary chat. A saved `false` stays off. |
 | `routingModelId` | empty | Model the router uses; empty uses the built-in default. |
 | `announcement` | none | Site-wide banner (message up to 500 characters in the Admin UI, optional expiry, users can dismiss it). |
+
+**Automatic Ordinary-Chat Routing is on by default.** Open **Admin panel → Deployment** and scroll down to find it. If your deployment already saved `routingEnabled: false`, it stays off until an admin turns it on. While routing is off, users can choose Web search, Artifacts, and Code interpreter from the New UI attach menu when those tools are available.
 
 **Behavior changes admins will notice**
 - **Prompt highlighter and memory default to OFF** when no `deploymentFeatures` record exists, including on existing deployments. Turn them on in Admin, Deployment if you want them.
@@ -122,13 +125,12 @@ White-label settings are `NEXT_PUBLIC_*` variables. Next.js copies them into the
 | `NEXT_PUBLIC_CUSTOM_LOGO` | A **filename** (no folder, no `/`) of a file in `public/logos/`. Used in the sidebar, the home greeting and the login page. Falls back to the stock Amplify mark, then to a one-letter tile. Square or icon-style logos look best (24 px sidebar, 40 px home, about 58 px login); wide logos are scaled, not stretched. |
 | `NEXT_PUBLIC_BRAND_NAME` | Sidebar wordmark, login heading ("Welcome to ..."), startup message, logo alt text, iOS home-screen title and the "... Helper" names. Default in the New UI: `Amplify` (the Classic UI default is `Amplify GenAI`). |
 | `NEXT_PUBLIC_DEFAULT_THEME` | First-visit theme (`light` or `dark`). A user's saved choice wins. |
-| `NEXT_PUBLIC_ORGANIZATION_NAME` | **New.** Set it on any deployment that is not run by Vanderbilt. It removes Vanderbilt policy text, links and contact details from the Amplify Helper's in-app guide. |
+| `NEXT_PUBLIC_ORGANIZATION_NAME` | Optional organization name in the Amplify Helper introduction. |
 
 Must know:
 - **Colors are different in the New UI.** The `--color-primary-*` variables from the Classic UI do nothing here. Edit `--accent`, `--accent-fg`, the `--bg-*` and `--text-*` tokens at the top of `styles/globals.css`, once in `:root` (light) and once in `.dark`. Details: `docs/WHITE_LABEL.md`.
-- **Amplify Helper prompt.** If you enable the `amplifyHelper` flag on a white-labeled deployment, replace the default prompt in **Admin, System Prompts, Amplify Helper**. The backend's built-in default names Vanderbilt and `amplify@vanderbilt.edu`, and the text box in the Admin panel starts with that default.
+- **Documentation and support.** The Helper guide and built-in prompt are organization-neutral. Set **Documentation URL** under **Admin Panel → Application Variables** and **Support Email** under **Configurations** to show those links. Use **Admin Panel → System Prompts → Amplify Helper** to add deployment-specific guidance.
 - **Not rebranded**: product terms such as "Amplify Groups", messages saying users must have "signed in to Amplify", and the default chat system prompt ("You are Amplify..."). You can change the chat prompt in System Prompts.
-- With none of these set, the output is the same as before.
 
 ### Build and run a branded image
 
@@ -246,7 +248,7 @@ These descriptions come from the commit history and the code. Items behind a fea
 
 ### Rollout, themes and mobile
 - The `newUi` flag, a first-run UI choice, and switches between the two UIs (see Part 1).
-- Dark, light and system appearance; a seasonal Halloween theme behind the `halloween` flag.
+- Dark, light and system appearance; seasonal Halloween and Thanksgiving themes behind the `halloween` and `thanksgiving` flags.
 - The sidebar collapses below 768 px. There is no installable-app (PWA) manifest or service worker.
 
 ### Reliability

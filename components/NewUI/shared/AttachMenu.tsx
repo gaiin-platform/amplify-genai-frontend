@@ -31,6 +31,16 @@ import {
   IconSearch,
   IconBrain,
   IconGitBranch,
+  IconWorld,
+  IconFileText,
+  IconCode,
+  IconMessageCircle,
+  IconDatabase,
+  IconFileDescription,
+  IconLoader2,
+  IconRefresh,
+  IconSettings,
+  IconBolt,
 } from '@tabler/icons-react';
 import {
   autoUpdate,
@@ -63,7 +73,10 @@ import {
 import { getOpsForUser } from '@/services/opsService';
 import { filterSupportedIntegrationOps } from '@/utils/app/ops';
 import { isCompositeAvailable, resolveOps } from '@/components/NewUI/views/assistant/toolSelectionModel';
-import type { OpDef } from '@/types/op';
+import type { OpBindings, OpDef } from '@/types/op';
+import { hasConfigurableParameters } from '../views/assistant/toolSelectionModel';
+import { ChatActionsDialog } from './ChatActionsDialog';
+import { opToConfiguredTool } from './conversationConnectorActions';
 import {
   InfoCardItalic,
   InfoCardMeta,
@@ -85,6 +98,11 @@ import { useChatWorkflowTemplates } from './useChatWorkflowTemplates';
 import { type ConversationWorkflow, workflowBlockReason } from './conversationWorkflow';
 import { NEW_UI_SETTINGS_EVENT } from './newUISettingsEvents';
 import { useStableFeatureFlags } from './useStableFeatureFlags';
+import { getAvailableManualChatTools, type ManualChatTool } from './conversationChatTools';
+import { getUserWebSearchEnabled } from './userWebSearch';
+import { isDeploymentFeatureAvailable } from './deploymentFeaturePolicy';
+import { ArtifactLibraryPicker, ConversationContextPicker, DatasourceContextPicker } from './SavedContextPickers';
+import type { SavedChatContextControls } from './useSavedChatContext';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Integration display helpers
@@ -173,8 +191,14 @@ export interface SelectedAction {
   /** Human-readable composite function name (e.g. "Send Email") */
   name: string;
   /** Resolved configuredTools entries — one per op in the composite function. */
-  ops: Array<{ name: string; operation: any }>;
+  ops: Array<{ name: string; operation: any; parameters?: OpBindings; customName?: string; customDescription?: string }>;
 }
+
+const MANUAL_CHAT_TOOL_DETAILS = {
+  webSearch: { label: 'Web search', Icon: IconWorld },
+  artifacts: { label: 'Artifacts', Icon: IconFileText },
+  codeInterpreter: { label: 'Code interpreter', Icon: IconCode },
+} satisfies Record<ManualChatTool, { label: string; Icon: typeof IconWorld }>;
 
 export interface AttachMenuProps {
   /** Whether the composer is on the landing (opens downward) vs docked (opens upward) */
@@ -209,11 +233,16 @@ export interface AttachMenuProps {
    * Receives the full updated list (caller may replace state directly).
    */
   onActionsChange?: (actions: SelectedAction[]) => void;
+  selectedChatTools?: ManualChatTool[];
+  onToggleChatTool?: (tool: ManualChatTool) => void;
+  actionsDialog?: 'browse' | 'configure' | null;
+  onActionsDialogChange?: (mode: 'browse' | 'configure' | null) => void;
   selectedSkillIds?: string[];
   onSkillIdsChange?: (skillIds: string[]) => void;
   /** Workflow attached to this chat. The "Add workflow" row only exists when the caller can store one. */
   selectedWorkflow?: ConversationWorkflow | null;
   onWorkflowChange?: (workflow: ConversationWorkflow | null) => void;
+  savedContext?: SavedChatContextControls;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -237,13 +266,16 @@ const MenuDivider: React.FC = () => (
 const ActionRow: React.FC<{
   icon: React.ReactNode;
   label: string;
-  shortcut?: string;
   disabled?: boolean;
+  checked?: boolean;
+  title?: string;
   onClick: () => void;
-}> = ({ icon, label, shortcut, disabled, onClick }) => (
+}> = ({ icon, label, disabled, checked, title, onClick }) => (
   <button
     type="button"
-    role="menuitem"
+    role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+    aria-checked={checked}
+    title={title}
     disabled={disabled}
     onClick={onClick}
     className="w-full flex items-center gap-3 px-[10px] h-[35px] rounded-[8px] text-left transition-colors"
@@ -274,18 +306,7 @@ const ActionRow: React.FC<{
       {icon}
     </span>
     <span style={{ flex: 1 }}>{label}</span>
-    {shortcut && (
-      <span
-        style={{
-          fontSize: 12,
-          color: 'var(--text-muted)',
-          flexShrink: 0,
-          fontVariantNumeric: 'tabular-nums',
-        }}
-      >
-        {shortcut}
-      </span>
-    )}
+    {checked && <IconCheck size={16} aria-hidden="true" style={{ color: 'var(--accent)' }} />}
   </button>
 );
 
@@ -300,11 +321,13 @@ const SubmenuRowEl = React.forwardRef<
     label: string;
     isOpen: boolean;
     disabled?: boolean;
+    /** Short status shown before the chevron (e.g. "2 of 3"). */
+    badge?: string;
     onMouseEnter: () => void;
     onMouseLeave: () => void;
     onClick: () => void;
   }
->(({ icon, label, isOpen, disabled, onMouseEnter, onMouseLeave, onClick }, ref) => (
+>(({ icon, label, isOpen, disabled, badge, onMouseEnter, onMouseLeave, onClick }, ref) => (
   <button
     ref={ref}
     type="button"
@@ -338,6 +361,7 @@ const SubmenuRowEl = React.forwardRef<
       {icon}
     </span>
     <span style={{ flex: 1 }}>{label}</span>
+    {badge && <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{badge}</span>}
     <IconChevronRight size={14} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
   </button>
 ));
@@ -602,21 +626,6 @@ const ConnectorFilePicker: React.FC<{
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Build a configuredTools entry from one op — same shape as ChatInput.addedActions */
-const opToConfiguredTool = (op: OpDef) => ({
-  name: op.name,
-  operation: {
-    tool_name: op.name,
-    name: op.name,
-    description: op.description,
-    id: op.name,
-    type: op.type ?? '',
-    parameters: op.parameters,
-    tags: op.tags ?? [],
-    bindings: op.bindings,
-    method: op.method,
-  },
-});
-
 const ConnectorActionsPanel: React.FC<{
   integration: IntegrationConnection;
   selectedActions: SelectedAction[];
@@ -1467,11 +1476,17 @@ export const AttachMenuChips: React.FC<{
   onRemoveAssistant?: () => void;
   selectedActions?: SelectedAction[];
   onRemoveActions?: () => void;
+  selectedChatTools?: ManualChatTool[];
+  onToggleChatTool?: (tool: ManualChatTool) => void;
+  onConfigureActions?: () => void;
   selectedSkillIds?: string[];
   onRemoveSkills?: () => void;
   selectedWorkflow?: ConversationWorkflow | null;
   onRemoveWorkflow?: () => void;
-}> = ({ assistantName, onRemoveAssistant, selectedActions, onRemoveActions, selectedSkillIds, onRemoveSkills, selectedWorkflow, onRemoveWorkflow }) => {
+  savedContext?: SavedChatContextControls;
+  savedContextReadOnly?: boolean;
+}> = ({ assistantName, onRemoveAssistant, selectedActions, onRemoveActions, onConfigureActions, selectedChatTools, onToggleChatTool, selectedSkillIds, onRemoveSkills, selectedWorkflow, onRemoveWorkflow, savedContext, savedContextReadOnly }) => {
+  const { state: { featureFlags } } = useContext(HomeContext);
   const chips: React.ReactNode[] = [];
 
   if (assistantName && onRemoveAssistant) {
@@ -1548,6 +1563,18 @@ export const AttachMenuChips: React.FC<{
             ? selectedActions[0].name
             : `${selectedActions.length} actions`}
         </span>
+        {onConfigureActions && selectedActions.some((action) => action.ops.some((op) =>
+          hasConfigurableParameters(op.operation?.parameters) || Object.keys(op.parameters ?? {}).length > 0)) && (
+          <button
+            type="button"
+            aria-label="Configure actions"
+            title="Configure actions"
+            className="flex h-full w-[24px] items-center justify-center rounded-[6px] text-[--text-muted] hover:text-[--text-primary]"
+            onClick={onConfigureActions}
+          >
+            <IconSettings size={14} />
+          </button>
+        )}
         <button
           type="button"
           onClick={onRemoveActions}
@@ -1563,10 +1590,63 @@ export const AttachMenuChips: React.FC<{
     );
   }
 
-  if (chips.length === 0) return null;
+  if (onToggleChatTool) {
+    for (const tool of getAvailableManualChatTools(featureFlags)) {
+      if (!selectedChatTools?.includes(tool) || (tool === 'webSearch' && !getUserWebSearchEnabled())) continue;
+      const { label, Icon } = MANUAL_CHAT_TOOL_DETAILS[tool];
+      chips.push(
+        <div key={tool} className="flex items-center gap-1 pl-2 rounded-[6px] text-[12.5px] flex-shrink-0" style={{ height: 26, background: 'var(--bg-active)', color: 'var(--text-primary)' }}>
+          <Icon size={14} aria-hidden="true" style={{ color: 'var(--accent)' }} />
+          <span>{label}</span>
+          <button type="button" onClick={() => onToggleChatTool(tool)} className="flex items-center justify-center w-[22px] h-full rounded-r-[6px]" style={{ color: 'var(--text-muted)' }} aria-label={`Remove ${label}`}>
+            <IconX size={12} />
+          </button>
+        </div>,
+      );
+    }
+  }
 
-  return <>{chips}</>;
+  if (chips.length === 0 && !savedContext) return null;
+
+  return <>{chips}{savedContext && <SavedContextChips controls={savedContext} readOnly={savedContextReadOnly} />}</>;
 };
+
+function SavedContextChips({ controls, readOnly }: { controls: SavedChatContextControls; readOnly?: boolean }) {
+  const { state: { conversations } } = useContext(HomeContext);
+  const chips = [
+    ...controls.artifactChips.map(({ key, name, status }) => ({
+      id: `artifact-${key}`, name, status, Icon: IconFileDescription,
+      remove: () => controls.removeArtifact(key),
+      retry: status === 'error' ? () => controls.retryArtifact(key) : undefined,
+    })),
+    ...controls.conversationEntries.map((entry) => ({
+      id: `chat-${entry.conversationId}`,
+      name: conversations?.find((chat) => chat.id === entry.conversationId)?.name || 'Previous chat',
+      status: 'ready', Icon: IconMessageCircle,
+      count: entry.mode === 'selected' ? entry.selectedMessageIds?.length : undefined,
+      remove: () => controls.removeConversation(entry.conversationId),
+    })),
+  ];
+
+  return <>{chips.map(({ id, name, status, Icon, remove, ...chip }) => (
+    <div key={id} className="flex h-[26px] shrink-0 items-center gap-1 rounded-md pl-2 text-[12.5px]" style={{
+      background: 'var(--bg-active)', color: 'var(--text-primary)',
+    }} title={name}>
+      {status === 'loading' ? <IconLoader2 size={14} className="animate-spin" aria-label="Loading" /> : <Icon size={14} aria-hidden="true" style={{ color: 'var(--accent)' }} />}
+      <span className="max-w-[110px] truncate">{name}</span>
+      {status === 'error' && <span role="status" style={{ color: 'var(--text-error)' }}>Failed</span>}
+      {'count' in chip && chip.count !== undefined && <span>({chip.count})</span>}
+      {!readOnly && 'retry' in chip && chip.retry && (
+        <button type="button" onClick={chip.retry} className="flex h-full w-[22px] items-center justify-center" aria-label={`Retry ${name}`}>
+          <IconRefresh size={13} />
+        </button>
+      )}
+      {!readOnly && <button type="button" onClick={remove} className="flex h-full w-[22px] items-center justify-center rounded-r-md" aria-label={`Remove ${name}`}>
+        <IconX size={12} />
+      </button>}
+    </div>
+  ))}</>;
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Main component
@@ -1582,13 +1662,18 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
   onAddIntegrationFile,
   selectedActions = [],
   onActionsChange,
+  selectedChatTools = [],
+  onToggleChatTool,
+  actionsDialog,
+  onActionsDialogChange,
   selectedSkillIds = [],
   onSkillIdsChange,
   selectedWorkflow = null,
   onWorkflowChange,
+  savedContext,
 }) => {
   const {
-    state: { prompts, selectedAssistant, layeredAssistants, groups, availableModels, defaultModelId },
+    state: { prompts, selectedAssistant, layeredAssistants, groups, availableModels, defaultModelId, conversations, featureFlags: liveFeatureFlags },
     dispatch,
     handleUpdateConversation,
   } = useContext(HomeContext);
@@ -1596,7 +1681,7 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
   const featureFlags = useStableFeatureFlags();
 
   const [primaryOpen, setPrimaryOpen] = useState(false);
-  const [submenu, setSubmenu] = useState<'connectors' | 'library' | 'assistant' | 'skills' | 'workflows' | null>(null);
+  const [submenu, setSubmenu] = useState<'connectors' | 'library' | 'assistant' | 'skills' | 'workflows' | 'artifacts' | 'conversations' | 'datasources' | null>(null);
   // A clicked submenu stays open even if the pointer leaves its trigger row. This
   // prevents the hover-close timer from dismissing an option the user selected.
   const submenuPinnedRef = useRef(false);
@@ -1698,7 +1783,14 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
   };
 
   // Badge: any active toggle, non-default assistant, or connector actions
-  const anyToggleActive = !isDefaultAssistant || selectedActions.length > 0 || selectedSkillIds.length > 0 || !!selectedWorkflow;
+  const manualTools = onToggleChatTool ? getAvailableManualChatTools(liveFeatureFlags) : [];
+  const userAllowsWebSearch = getUserWebSearchEnabled();
+  const manualToolActive = manualTools.some((tool) => selectedChatTools.includes(tool) && (tool !== 'webSearch' || userAllowsWebSearch));
+  const hasSavedContext = !!(savedContext?.artifactChips.length || savedContext?.conversationEntries.length);
+  // Only chats that already hold datasources get the on/off list (nothing to switch in a new chat).
+  const datasourceCounts = savedContext?.datasources.counts;
+  const hasDisabledDatasources = !!datasourceCounts?.disabled;
+  const anyToggleActive = hasDisabledDatasources || !isDefaultAssistant || selectedActions.length > 0 || selectedSkillIds.length > 0 || !!selectedWorkflow || hasSavedContext || manualToolActive;
 
   // Feature gates
   const showFiles = featureFlags.uploadDocuments;
@@ -1710,16 +1802,18 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
   // endpoint; the skill picker handles an empty/error response without making the
   // plus menu option vanish.
   const showSkills = !!featureFlags.skills && Boolean(chatEndpoint) && Boolean(onSkillIdsChange);
-  // Backend routing owns optional chat tools; only explicit connectors remain here.
   const showConnectors = featureFlags.integrations;
+  const showActions = Boolean(featureFlags.actionSets && onActionsChange && onActionsDialogChange);
   // Workflows: only for people who have some. The list is the user's own templates, loaded once and cached.
   const { templates: workflowTemplates, refresh: refreshWorkflows } = useChatWorkflowTemplates(!!featureFlags.assistantWorkflows && Boolean(onWorkflowChange));
   const showWorkflows = !!featureFlags.assistantWorkflows && Boolean(onWorkflowChange) && (workflowTemplates?.length ?? 0) > 0;
   const workflowBlocked = workflowBlockReason({
     assistantData: isDefaultAssistant ? null : selectedAssistant?.definition?.data,
   });
-  const hasGroup1 = showFiles || showLibrary || showAssistant || showSkills;
-  const hasGroup2 = showConnectors || showWorkflows;
+  const showDatasources = !!savedContext && !!datasourceCounts && datasourceCounts.total > 0;
+  const showArtifacts = !!savedContext && featureFlags.artifacts === true && isDeploymentFeatureAvailable(featureFlags, 'artifacts');
+  const hasGroup1 = showFiles || showLibrary || showAssistant || showSkills || !!savedContext;
+  const hasGroup2 = showConnectors || showWorkflows || showActions || manualTools.length > 0;
 
   // A workflow can't coexist with an assistant's own workflow/actions (the classic input blocks it too).
   // If such an assistant is picked after a workflow is attached, drop the workflow. Connector actions are
@@ -1802,6 +1896,9 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
   const assistantRowRef = useRef<HTMLButtonElement>(null);
   const skillsRowRef = useRef<HTMLButtonElement>(null);
   const workflowsRowRef = useRef<HTMLButtonElement>(null);
+  const artifactRowRef = useRef<HTMLButtonElement>(null);
+  const conversationRowRef = useRef<HTMLButtonElement>(null);
+  const datasourceRowRef = useRef<HTMLButtonElement>(null);
   const primaryPanelRef = useRef<HTMLDivElement | null>(null);
 
   // ── Submenu positioning (Phase 48 / Fix 3) ────────────────────────────────
@@ -1845,6 +1942,13 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
     whileElementsMounted: autoUpdate,
   } as any);
 
+  const savedContextFloating = useFloating({
+    open: submenu === 'artifacts' || submenu === 'conversations' || submenu === 'datasources',
+    placement: SUBMENU_PLACEMENT,
+    middleware: submenuMiddleware(),
+    whileElementsMounted: autoUpdate,
+  });
+
   // Bind each submenu's reference to its trigger row when that submenu opens.
   // Done in an effect rather than an inline callback ref: an inline ref would be
   // invoked with (null, node) on every render and thrash setReference's state.
@@ -1854,6 +1958,9 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
     if (submenu === 'assistant') assistantFloating.refs.setReference(assistantRowRef.current);
     if (submenu === 'skills') skillsFloating.refs.setReference(skillsRowRef.current);
     if (submenu === 'workflows') workflowsFloating.refs.setReference(workflowsRowRef.current);
+    if (submenu === 'artifacts') savedContextFloating.refs.setReference(artifactRowRef.current);
+    if (submenu === 'conversations') savedContextFloating.refs.setReference(conversationRowRef.current);
+    if (submenu === 'datasources') savedContextFloating.refs.setReference(datasourceRowRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [submenu]);
 
@@ -1924,6 +2031,21 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
       </div>
 
       {/* ── Primary panel ── */}
+      {(showActions || actionsDialog === 'configure') && actionsDialog && onActionsChange && (
+        <ChatActionsDialog
+          selectedActions={selectedActions}
+          onActionsChange={onActionsChange}
+          onClose={() => {
+            onActionsDialogChange?.(null);
+            if (actionsDialog === 'browse') {
+              const trigger = refs.reference.current;
+              if (trigger instanceof HTMLElement) requestAnimationFrame(() => trigger.focus());
+            }
+          }}
+          configureSelected={actionsDialog === 'configure'}
+          allowActionSets={Boolean(featureFlags.actionSets)}
+        />
+      )}
       {primaryOpen && (
         <FloatingPortal>
           <div
@@ -1957,7 +2079,6 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
                   <ActionRow
                     icon={<IconPaperclip size={18} />}
                     label="Add files or photos"
-                    shortcut="⌘U"
                     onClick={() => { track('Attach Menu Used', { 'Option': 'upload', 'Is New Chat': isNewChat }); onAddFiles(); closeAll(); }}
                   />
                 )}
@@ -1976,6 +2097,22 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
                     onMouseLeave={cancelClose}
                     onClick={() => toggleSubmenuFromClick('library')}
                   />
+                )}
+                {showArtifacts && (
+                  <SubmenuRowEl ref={artifactRowRef} icon={<IconFileDescription size={18} />} label="Add artifact"
+                    isOpen={submenu === 'artifacts'} onMouseEnter={() => openSubmenu('artifacts')}
+                    onMouseLeave={cancelClose} onClick={() => toggleSubmenuFromClick('artifacts')} />
+                )}
+                {savedContext && (
+                  <SubmenuRowEl ref={conversationRowRef} icon={<IconMessageCircle size={18} />} label="Add previous chat"
+                    isOpen={submenu === 'conversations'} onMouseEnter={() => openSubmenu('conversations')}
+                    onMouseLeave={cancelClose} onClick={() => toggleSubmenuFromClick('conversations')} />
+                )}
+                {showDatasources && datasourceCounts && (
+                  <SubmenuRowEl ref={datasourceRowRef} icon={<IconDatabase size={18} />} label="Datasources"
+                    badge={`${datasourceCounts.active} of ${datasourceCounts.total}`}
+                    isOpen={submenu === 'datasources'} onMouseEnter={() => openSubmenu('datasources')}
+                    onMouseLeave={cancelClose} onClick={() => toggleSubmenuFromClick('datasources')} />
                 )}
                 {showSkills && (
                   <SubmenuRowEl
@@ -2002,9 +2139,34 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
               </>
             )}
 
-            {/* Explicit connectors remain available; tool modes are backend-routed. */}
             {hasGroup2 && (
               <>
+                {showActions && (
+                  <ActionRow
+                    icon={<IconBolt size={18} />}
+                    label="Action sets"
+                    onClick={() => {
+                      setPrimaryOpen(false);
+                      setSubmenu(null);
+                      onActionsDialogChange?.('browse');
+                    }}
+                  />
+                )}
+                {manualTools.map((tool) => {
+                  const { label, Icon } = MANUAL_CHAT_TOOL_DETAILS[tool];
+                  const disabled = tool === 'webSearch' && !userAllowsWebSearch;
+                  return (
+                    <ActionRow
+                      key={tool}
+                      icon={<Icon size={18} aria-hidden="true" />}
+                      label={label}
+                      checked={!disabled && selectedChatTools.includes(tool)}
+                      disabled={disabled}
+                      title={disabled ? 'Web search is off in Settings → General' : undefined}
+                      onClick={() => { onToggleChatTool?.(tool); closeAll(); }}
+                    />
+                  );
+                })}
                 {showConnectors && (
                   <SubmenuRowEl
                     ref={connectorsRowRef}
@@ -2078,6 +2240,16 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
                   onActionsChange={onActionsChange ?? (() => {})}
                   onNestedPanelActiveChange={handleConnectorPanelActiveChange}
                 />
+              </div>
+            )}
+
+            {savedContext && ((submenu === 'artifacts' && showArtifacts) || submenu === 'conversations' || (submenu === 'datasources' && showDatasources)) && (
+              <div ref={savedContextFloating.refs.setFloating} style={submenuStyle(savedContextFloating, 'attachMenuEnter')} onMouseEnter={cancelClose}>
+                {submenu === 'artifacts' ? <ArtifactLibraryPicker controls={savedContext} onClose={closeAll} />
+                  : submenu === 'datasources' ? <DatasourceContextPicker controls={savedContext} onClose={closeAll} /> : (
+                  <ConversationContextPicker controls={savedContext} conversations={conversations ?? []}
+                    currentId={savedContext.conversationId} onClose={closeAll} />
+                )}
               </div>
             )}
 

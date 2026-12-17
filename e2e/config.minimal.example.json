@@ -1,0 +1,10 @@
+{
+  "environments": {
+    "dev": {
+      "url": "https://dev.example.org",
+      "kind": "dev",
+      "expectedUser": "<email, username or name the app shows for the TEST account>",
+      "login": { "adapter": "manual" }
+    }
+  }
+}

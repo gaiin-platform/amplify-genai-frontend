@@ -151,8 +151,8 @@ export function resolveEmailForUsername(
     }
 
     // Some records already hold an address (the share API falls back to the
-    // typed address when no username is known).
-    return looksLikeEmail(value) ? value : '';
+    // typed address when no username is known), or a System ID, which is shown as is.
+    return looksLikeEmail(value) || looksLikeSystemId(value) ? value : '';
 }
 
 /**
@@ -193,3 +193,67 @@ export function splitEmailList(text: string): string[] {
 /** Loose address check — the backend owns the real validation. */
 export const looksLikeEmail = (value: string): boolean =>
     typeof value === 'string' && /^[^@\s]+@[^@\s]+$/.test(value.trim());
+
+// The identity of a System API key. Same shapes the backend accepts when it validates the
+// people a share goes to (`are_valid_amplify_users`): a group key `GroupName_<uuid>`, or a
+// general key such as `TDX-iPaas-150125`. Unlike emails these are case-sensitive.
+const GROUP_SYSTEM_ID_PATTERN =
+    /^[A-Z][a-zA-Z0-9]*_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const GENERAL_SYSTEM_ID_PATTERN = /^[A-Za-z][A-Za-z0-9]*(?:-+[A-Za-z0-9]+)*-[0-9]+$/;
+
+/**
+ * Loose System ID check — the backend owns the real validation. A bare UUID is never one
+ * (it is an internal user id), even when its last segment happens to be all digits.
+ */
+export const looksLikeSystemId = (value: string): boolean => {
+    if (typeof value !== 'string') return false;
+    const trimmed = value.trim();
+    if (!trimmed || isRawUUID(trimmed)) return false;
+    return GROUP_SYSTEM_ID_PATTERN.test(trimmed) || GENERAL_SYSTEM_ID_PATTERN.test(trimmed);
+};
+
+/** Someone a share can go to: an email address, or a System ID (a System API key). */
+export const looksLikeRecipient = (value: string): boolean =>
+    looksLikeEmail(value) || looksLikeSystemId(value);
+
+/**
+ * "@" as the first character asks for a System ID (the identity of an API key you own) instead
+ * of an address, as in the classic share dialog. Only meaningful where System IDs are accepted.
+ */
+export const isSystemIdQuery = (input: string): boolean =>
+    typeof input === 'string' && input.trimStart().startsWith('@');
+
+/** What follows the "@" trigger. */
+export const systemIdQuery = (input: string): string =>
+    typeof input === 'string' ? input.trimStart().replace(/^@/, '').trim() : '';
+
+/**
+ * Rank System IDs against the text after "@": ids that start with it first, then ids that contain
+ * it. System IDs are case-sensitive, so they are only matched loosely, never altered; ids already
+ * chosen are left out. An empty query returns the head of the pool.
+ */
+export function rankSystemIdSuggestions(
+    pool: readonly string[],
+    query: string,
+    exclude: readonly string[] = [],
+    limit: number = EMAIL_SUGGESTION_LIMIT,
+): string[] {
+    if (limit <= 0) return [];
+
+    const taken = new Set(exclude);
+    const unique = Array.from(new Set(pool)).filter(
+        (id) => typeof id === 'string' && id.length > 0 && !taken.has(id),
+    );
+
+    const q = (query ?? '').trim().toLowerCase();
+    if (!q) return unique.slice(0, limit);
+
+    const prefix: string[] = [];
+    const contains: string[] = [];
+    for (const id of unique) {
+        const lower = id.toLowerCase();
+        if (lower.startsWith(q)) prefix.push(id);
+        else if (lower.includes(q)) contains.push(id);
+    }
+    return [...prefix, ...contains].slice(0, limit);
+}

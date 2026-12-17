@@ -22,6 +22,8 @@ import {
   IconLayoutGridAdd,
   IconClock,
   IconPlus,
+  IconBolt,
+  IconChevronDown,
   IconArrowUpRight,
   IconAdjustmentsHorizontal,
   IconBooks,
@@ -50,6 +52,7 @@ import { SidebarSection } from './SidebarSection';
 import { ConversationRow } from './ConversationRow';
 import { FolderRow } from './FolderRow';
 import { AccountMenu } from './AccountMenu';
+import { groupConversationsByTime } from './groupConversationsByTime';
 import { getUserChatFolders } from '@/components/NewUI/shared/chatFolderHelpers';
 import NoticeDialog from '@/components/NewUI/shared/NoticeDialog';
 import { IconButton } from '@/components/NewUI/shared/IconButton';
@@ -65,6 +68,7 @@ import {
   isBlankPlaceholderConversation,
 } from '@/components/NewUI/shared/chatFilters';
 import { useStableFeatureFlags } from '@/components/NewUI/shared/useStableFeatureFlags';
+import { NEW_CHAT_ACTIONS_KEY } from '@/components/NewUI/shared/conversationConnectorActions';
 import { useNotebookFeatureFlag } from '@/components/NewUI/shared/notebookFeatureFlag';
 import { NewSettingsModal } from '@/components/NewUI/settings/NewSettingsModal';
 import {
@@ -75,6 +79,7 @@ import {
 import { buildPromptWithInstruction } from '@/components/NewUI/shared/customInstructions';
 import { DEFAULT_SYSTEM_PROMPT, DEFAULT_TEMPERATURE } from '@/utils/app/const';
 import { useStreamingConversationIds, isConversationStreaming } from '@/hooks/useChatSendService';
+import { getActiveChatId } from '@/components/NewUI/shared/sidebarActiveChat';
 
 // sessionStorage key used to hand off an initial ScheduledTask (from ScheduledTaskButton
 // elsewhere in the old UI) into the freshly-mounted NewScheduledTasksView — mirrors the
@@ -104,119 +109,6 @@ interface NewSidebarProps {
   username?: string | null;
 }
 
-/**
- * Parse a date for bucketing, handling three cases:
- *
- * 1. Full ISO timestamp (conversation.date) — e.g. "2026-08-06T18:23:00.000Z"
- *    → parse normally, compare as local-midnight boundaries
- *
- * 2. ISO date-only string (folder.date from addDateAttribute) — e.g. "2026-08-06"
- *    → MUST be parsed as LOCAL midnight, NOT UTC midnight.
- *    new Date("2026-08-06") gives UTC midnight which is "yesterday" in UTC-5.
- *    Fix: split into parts and use new Date(year, month-1, day).
- *
- * 3. Human-readable folder name — e.g. "Aug 6, 2026"
- *    → new Date("Aug 6, 2026") parses as local time, which is correct.
- */
-function parseDateForBucket(dateStr: string): Date | null {
-  if (!dateStr) return null;
-
-  // Case 2: YYYY-MM-DD only (no time component)
-  const ymdMatch = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (ymdMatch) {
-    const [, y, m, d] = ymdMatch.map(Number);
-    return new Date(y, m - 1, d); // local midnight — correct
-  }
-
-  // Case 1 & 3: full ISO or human-readable — let the browser parse
-  const p = new Date(dateStr);
-  return isNaN(p.getTime()) ? null : p;
-}
-
-/** Returns today's local-midnight Date */
-function localMidnight(offsetDays = 0): Date {
-  const now = new Date();
-  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  d.setDate(d.getDate() + offsetDays);
-  return d;
-}
-
-// Group conversations by time bucket.
-// Priority for date: conversation.date (ISO) → folder.date (YYYY-MM-DD) → folder.name parse
-// archiveDays: conversations older than this many days are excluded (0 = show all)
-function groupConversationsByTime(
-  conversations: Conversation[],
-  folders: { id: string; name: string; date?: string }[],
-  archiveDays: number = 0,
-): {
-  today: Conversation[];
-  yesterday: Conversation[];
-  previous: Conversation[];
-} {
-  const todayStart = localMidnight(0);
-  const yesterdayStart = localMidnight(-1);
-  // Archive cutoff: anything before this date is hidden (unless archiveDays === 0)
-  const archiveCutoff = archiveDays > 0 ? localMidnight(-archiveDays) : null;
-
-  const today: Conversation[] = [];
-  const yesterday: Conversation[] = [];
-  const previous: Conversation[] = [];
-
-  // Sort newest first before grouping — use best available date for sort too
-  const getConvTimestamp = (c: Conversation): number => {
-    if (c.date) {
-      const p = new Date(c.date);
-      if (!isNaN(p.getTime())) return p.getTime();
-    }
-    if (c.folderId) {
-      const folder = folders.find((f) => f.id === c.folderId);
-      if (folder) {
-        const dateStr = folder.date || folder.name;
-        const p = parseDateForBucket(dateStr);
-        if (p) return p.getTime();
-      }
-    }
-    return 0;
-  };
-
-  const sorted = [...conversations].sort((a, b) => getConvTimestamp(b) - getConvTimestamp(a));
-
-  for (const c of sorted) {
-    let ts: Date | null = null;
-
-    // 1. Conversation's own ISO timestamp (newest conversations always have this)
-    if (c.date) {
-      ts = parseDateForBucket(c.date);
-    }
-
-    // 2. Folder date (older conversations — folder.date set by addDateAttribute or folder.name)
-    if (!ts && c.folderId) {
-      const folder = folders.find((f) => f.id === c.folderId);
-      if (folder) {
-        // Prefer folder.date (already normalized YYYY-MM-DD by addDateAttribute)
-        // Fall back to folder.name ("Aug 6, 2026" format)
-        const dateStr = folder.date || folder.name;
-        ts = parseDateForBucket(dateStr);
-      }
-    }
-
-    if (!ts) {
-      // No date at all — always show (can't determine age, don't hide)
-      previous.push(c);
-      continue;
-    }
-
-    // Apply archive cutoff — skip conversations older than N days
-    if (archiveCutoff && ts < archiveCutoff) continue;
-
-    if (ts >= todayStart) today.push(c);
-    else if (ts >= yesterdayStart) yesterday.push(c);
-    else previous.push(c);
-  }
-
-  return { today, yesterday, previous };
-}
-
 export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username }) => {
   const {
     state: {
@@ -239,6 +131,9 @@ export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username })
     getDefaultModel,
   } = useContext(HomeContext);
 
+  // Shade a chat row only while the chat view is on screen (selectedConversation outlives other pages).
+  const activeChatId = getActiveChatId(page, selectedConversation);
+
   // Which chat is actually generating (the global flag alone would mark the OPEN chat).
   const streamingIds = useStreamingConversationIds();
   const isGeneratingConv = (id: string) =>
@@ -249,6 +144,11 @@ export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username })
   // state is `{}` until the /feature_flags fetch resolves (and stays `{}` if it fails),
   // which used to make the gated nav rows appear and disappear across refreshes.
   const featureFlags = useStableFeatureFlags();
+  const startChatWithActions = () => {
+    sessionStorage.setItem(NEW_CHAT_ACTIONS_KEY, 'true');
+    window.dispatchEvent(new CustomEvent('openArtifactsTrigger', { detail: { isOpen: false } }));
+    handleNewConversation({ prompt: buildPromptWithInstruction(DEFAULT_SYSTEM_PROMPT) });
+  };
   const notebookEnabled = useNotebookFeatureFlag();
 
   const [isOpen, setIsOpen] = useState(() => {
@@ -537,7 +437,10 @@ export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username })
   }, [conversations, selectedConversation, storageSelection, statsService, handleSelectConversation]);
 
   // Only pass chat-type folders to the grouping function (never 'prompt' or 'workflow' folders)
-  const chatFolders = folders.filter((f: any) => !f.type || f.type === 'chat');
+  const chatFolders = useMemo(
+    () => folders.filter((f: any) => !f.type || f.type === 'chat'),
+    [folders]
+  );
 
   // ── Recents filters (same vocabulary as the Chats and tasks view) ─────────
   // "Pinned only" is not offered here: the sidebar already surfaces pinned chats
@@ -595,12 +498,19 @@ export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username })
     [filteredConversations, userFolderIds]
   );
 
-  const { today, yesterday, previous } = groupConversationsByTime(unfolderedConversations, chatFolders, archiveDays);
+  // The buckets depend on the current day as well as the inputs, so the day is a
+  // dependency: a render after midnight regroups even when nothing else changed.
+  const currentDay = new Date().toDateString();
+  const { today, yesterday, previous } = useMemo(
+    () => groupConversationsByTime(unfolderedConversations, chatFolders, archiveDays),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [unfolderedConversations, chatFolders, archiveDays, currentDay]
+  );
 
-  const pinned = unfolderedConversations.filter(isPinnedConv);
-  const unpinned_today = today.filter((c) => !isPinnedConv(c));
-  const unpinned_yesterday = yesterday.filter((c) => !isPinnedConv(c));
-  const unpinned_previous = previous.filter((c) => !isPinnedConv(c));
+  const pinned = useMemo(() => unfolderedConversations.filter(isPinnedConv), [unfolderedConversations]);
+  const unpinned_today = useMemo(() => today.filter((c) => !isPinnedConv(c)), [today]);
+  const unpinned_yesterday = useMemo(() => yesterday.filter((c) => !isPinnedConv(c)), [yesterday]);
+  const unpinned_previous = useMemo(() => previous.filter((c) => !isPinnedConv(c)), [previous]);
 
   // Time buckets only make sense for "Last activity". Any other sort collapses the
   // Recents list into one flat, explicitly ordered list.
@@ -767,7 +677,7 @@ export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username })
             <ConversationRow
               key={c.id}
               conversation={c}
-              isSelected={selectedConversation?.id === c.id}
+              isSelected={activeChatId === c.id}
               isGenerating={isGeneratingConv(c.id)}
               onSelect={() => handleSelectConversation(c)}
               onDelete={() => handleDeleteConversation(c)}
@@ -822,6 +732,7 @@ export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username })
             'New chat',
             <IconPlus size={18} />,
           )}
+          {featureFlags.actionSets && iconBtn(startChatWithActions, 'New chat with actions', <IconBolt size={18} />)}
 
           {/* Nav — same list, order and gating as the expanded sidebar (navItems is
               already filtered by feature flags + visibility, Customize always present) */}
@@ -877,7 +788,7 @@ export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username })
 
         {/* 2. Nav actions */}
         <div className="flex flex-col gap-[2px] px-[10px] pb-2 flex-shrink-0">
-          {/* New Chat button */}
+          <div className="relative flex items-center gap-1">
           <button
             onClick={() => {
               window.dispatchEvent(new CustomEvent('openArtifactsTrigger', { detail: { isOpen: false }}));
@@ -895,6 +806,24 @@ export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username })
             <IconPlus size={16} className="flex-shrink-0" />
             <span className="flex-1 text-left">New chat</span>
           </button>
+          {featureFlags.actionSets && (
+            <details className="relative shrink-0">
+              <summary aria-label="New chat options" title="New chat options"
+                className="flex h-9 w-8 cursor-pointer list-none items-center justify-center rounded-lg text-[--text-muted] hover:bg-[--bg-hover] [&::-webkit-details-marker]:hidden">
+                <IconChevronDown size={15} />
+              </summary>
+              <div className="absolute right-0 top-10 z-20 w-40 rounded-lg border border-[--border-subtle] bg-[--bg-raised] p-1 shadow-lg">
+                <button className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-[13px] text-[--text-primary] hover:bg-[--bg-hover]"
+                  type="button" onClick={(event) => {
+                    event.currentTarget.closest('details')?.removeAttribute('open');
+                    startChatWithActions();
+                  }}>
+                  <IconBolt size={15} />Actions
+                </button>
+              </div>
+            </details>
+          )}
+          </div>
 
           {/* Primary nav items */}
           <div className="flex flex-col gap-[2px]">
@@ -931,7 +860,7 @@ export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username })
                   <ConversationRow
                     key={c.id}
                     conversation={c}
-                    isSelected={selectedConversation?.id === c.id}
+                    isSelected={activeChatId === c.id}
                     isGenerating={isGeneratingConv(c.id)}
                     onSelect={() => handleSelectConversation(c)}
                     onDelete={() => handleDeleteConversation(c)}
@@ -956,7 +885,7 @@ export const NewSidebar: React.FC<NewSidebarProps> = ({ email, name, username })
                     conversations={conversationsByFolderId.get(f.id) ?? []}
                     isOpen={openFolderIds[f.id] ?? true}
                     onToggle={() => toggleFolderOpen(f.id)}
-                    selectedConversationId={selectedConversation?.id}
+                    selectedConversationId={activeChatId}
                     isGenerating={isGeneratingConv}
                     onSelectConversation={handleSelectConversation}
                     onDeleteConversation={handleDeleteConversation}

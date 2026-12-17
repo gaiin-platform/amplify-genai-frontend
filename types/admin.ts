@@ -42,6 +42,9 @@ export enum AdminConfigTypes {
     SYSTEM_PROMPTS = 'systemPrompts',
     DEPLOYMENT_FEATURES = 'deploymentFeatures',
     DOCUMENT_RETENTION = 'documentRetention',
+    // Slow-load response keys, not stored rows: the live parts of CRITICAL_ERRORS and WEB_SEARCH
+    CRITICAL_ERRORS_STATUS = 'criticalErrorsStatus',
+    WEB_SEARCH_KEY = 'webSearchKey',
   }
 
   // As tabs get added please keep track of where each config data lives

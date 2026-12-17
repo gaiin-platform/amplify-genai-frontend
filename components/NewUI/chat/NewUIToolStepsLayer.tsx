@@ -181,7 +181,7 @@ interface StatusAnalysis {
 }
 
 /** Same grouping rule as PromptingStatusDisplay: reasoning chunks share the id "reasoning". */
-const analyzeStatus = (status: Status[] | undefined): StatusAnalysis => {
+export const analyzeStatus = (status: Status[] | undefined): StatusAnalysis => {
   let call: ParsedToolCall | null = null;
   let hasVisibleStatus = false;
   let hasReasoning = false;

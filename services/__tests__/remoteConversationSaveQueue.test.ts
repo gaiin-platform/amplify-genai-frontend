@@ -214,6 +214,52 @@ describe('reliable conversation save queue', () => {
       expect(sentUploads()).toHaveLength(1); // goes through the normal path (the server decides what to do)
     });
 
+    it('drops a stale blank save quietly when the first message is already saved (no error toast)', async () => {
+      mocks.doRequestOp.mockResolvedValueOnce({ success: true, version: 5 });
+      await uploadConversation(conv('b7', ['hi'], { messageCount: 0 }), []); // the first message is saved
+      mocks.doRequestOp.mockReset();
+      mocks.doRequestOp.mockResolvedValue({ success: false, reason: 'EMPTY_OVERWRITE' }); // the server keeps its copy
+
+      const promise = uploadConversation(blank('b7'), []); // a late snapshot taken before the first message
+      await settle();
+
+      expect(await promise).toBe(true);
+      expect(sentUploads()).toHaveLength(1); // refused once, never retried
+      expect(mocks.toastError).not.toHaveBeenCalled();
+      expect(hasUnsavedConversations()).toBe(false);
+      expect(mocks.store.has('pendingConversationUpload:b7')).toBe(false);
+    });
+
+    it('does the same when a stale blank save arrives while the first message is still being saved', async () => {
+      let releaseFirst: (v: unknown) => void = () => undefined;
+      mocks.doRequestOp
+        .mockImplementationOnce(() => new Promise((resolve) => { releaseFirst = resolve; }))
+        .mockResolvedValue({ success: false, reason: 'EMPTY_OVERWRITE' });
+
+      const first = uploadConversation(conv('b8', ['hi'], { messageCount: 0 }), []);
+      await vi.advanceTimersByTimeAsync(0);
+      const stale = uploadConversation(blank('b8'), []);
+      await vi.advanceTimersByTimeAsync(0);
+      releaseFirst({ success: true, version: 7 });
+      await settle();
+
+      expect(await first).toBe(true);
+      expect(await stale).toBe(true);
+      expect(sentUploads().map((s) => s.conv.messages.length)).toEqual([1, 0]); // the message was saved first
+      expect(mocks.toastError).not.toHaveBeenCalled();
+      expect(hasUnsavedConversations()).toBe(false);
+    });
+
+    it('still warns when an empty save of a chat of unknown size is refused (it could be a real stub)', async () => {
+      mocks.doRequestOp.mockResolvedValue({ success: false, reason: 'EMPTY_OVERWRITE' });
+
+      const promise = uploadConversation(conv('b9', [], { name: 'New Conversation' }), []); // messageCount unknown
+      await settle();
+
+      expect(await promise).toBe(false);
+      expect(mocks.toastError).toHaveBeenCalledTimes(1);
+    });
+
     it('does not treat a chat of unknown size as blank (a stub must never replace a real chat)', async () => {
       mocks.doRequestOp.mockResolvedValue({ success: true, version: 1 });
       await uploadConversation(conv('s1', [], { name: 'New Conversation' }), []); // messageCount unknown

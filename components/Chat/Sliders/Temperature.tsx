@@ -7,10 +7,13 @@ import { Slider } from '../../ReusableComponents/Slider';
 
 interface Props {
   onChangeTemperature: (temperature: number) => void;
+  // Starting value. When omitted, the previous conversation's temperature is used (new conversations inherit it).
+  initialTemperature?: number;
 }
 
 export const TemperatureSlider: FC<Props> = ({
   onChangeTemperature,
+  initialTemperature,
 }) => {
   const {
     state: { conversations },
@@ -28,7 +31,7 @@ export const TemperatureSlider: FC<Props> = ({
     <Slider
       label={'Temperature'}
       description={"Higher values like 0.8 will make the output more random, while lower values like 0.2 will make it more focused and deterministic."}
-      defaultState={ lastConversation?.temperature ?? DEFAULT_TEMPERATURE }
+      defaultState={ initialTemperature ?? lastConversation?.temperature ?? DEFAULT_TEMPERATURE }
       onChange={(newValue) => onChangeTemperature(newValue)}
       labels={["Precise", "Neutral", "Creative"]}
       max={1}

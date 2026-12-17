@@ -3,7 +3,7 @@
  * Shows avatar + name + org, opens an upward popover on click.
  *
  * Menu items:
- *   Settings (⌘,)
+ *   Settings
  *   Appearance (Light / Dark)
  *   Documentation (external link)
  *   Switch to Classic UI
@@ -22,14 +22,14 @@ import {
   IconShield,
 } from '@tabler/icons-react';
 import { signOut } from 'next-auth/react';
+import { clearDraftsBeforeSignOut } from '@/utils/app/composerDrafts';
 import HomeContext from '@/components/Home/home.context';
 import { setUIPreference } from '@/components/NewUI/UIPreferenceBanner';
 import { ThemeService } from '@/utils/whiteLabel/themeService';
+import { normalizeDocumentationUrl } from '@/utils/app/deploymentContact';
 import { useUiSwitchPolicy } from '@/components/NewUI/shared/useUiSwitchPolicy';
 import { useStableFeatureFlags } from '@/components/NewUI/shared/useStableFeatureFlags';
 import toast from 'react-hot-toast';
-
-const DOCS_URL = 'https://www.vanderbilt.edu/agi/platforms/resources/';
 
 interface AccountMenuProps {
   name?: string | null;
@@ -47,7 +47,8 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
   onOpenSettings,
   collapsed = false,
 }) => {
-  const { state: { lightMode, statsService }, dispatch } = useContext(HomeContext);
+  const { state: { lightMode, statsService, userDocumentationUrl }, dispatch } = useContext(HomeContext);
+  const documentationUrl = normalizeDocumentationUrl(userDocumentationUrl);
   // Cached-fallback flags, not raw state: `state.featureFlags` is `{}` until /feature_flags
   // lands (and for the whole session if it fails), which hid Admin Panel from admins.
   const featureFlags = useStableFeatureFlags();
@@ -160,7 +161,6 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
           >
             <IconSettings size={15} />
             Settings
-            <span className="ml-auto text-[11px] text-[--text-muted]">⌘,</span>
           </button>
 
           {/* Admin Panel — only shown when featureFlags.adminInterface is true */}
@@ -203,20 +203,23 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
             </div>
           </div>
 
-          <div className="h-px bg-[--border-subtle] mx-2 my-1" />
+          {(documentationUrl || classicAllowed) && (
+            <div className="h-px bg-[--border-subtle] mx-2 my-1" />
+          )}
 
-          {/* Documentation */}
-          <a
-            role="menuitem"
-            href={DOCS_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => setOpen(false)}
-            className={`${menuItem} no-underline`}
-          >
-            <IconExternalLink size={15} />
-            Documentation
-          </a>
+          {documentationUrl && (
+            <a
+              role="menuitem"
+              href={documentationUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setOpen(false)}
+              className={`${menuItem} no-underline`}
+            >
+              <IconExternalLink size={15} />
+              Documentation
+            </a>
+          )}
 
           {/* Switch to Classic UI — hidden and guarded by deployment policy. */}
           {classicAllowed && (
@@ -235,7 +238,11 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
           {/* Log out */}
           <button
             role="menuitem"
-            onClick={() => signOut()}
+            onClick={async () => {
+              // Unsent prompt text is private to this user: drop it before leaving.
+              await clearDraftsBeforeSignOut(email);
+              signOut();
+            }}
             className={menuItem}
           >
             <IconLogout size={15} />

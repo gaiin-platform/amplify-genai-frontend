@@ -6,9 +6,9 @@
  * All tab content components are the same (unchanged).
  *
  * Tabs (as left-rail nav items):
- *   Configurations | Supported Models | Application Variables | OpenAI Endpoints
+ *   Configurations | Supported Models | Application Variables | LLM Endpoints
  *   Feature Flags  | Feature Data     | Ops | Embeddings
- *   Integrations (conditional) | Critical Errors (conditional)
+ *   Connectors (conditional) | Critical Errors (conditional)
  *
  * Entry points (same as before, now opens this modal instead of AdminUI):
  *   - NewSettingsModal "Admin Panel" nav item
@@ -33,6 +33,7 @@ import {
   IconVariable,
   IconX,
 } from '@tabler/icons-react';
+import dynamic from 'next/dynamic';
 import React, {
   FC,
   useCallback,
@@ -52,7 +53,12 @@ import {
 } from '@/services/adminService';
 import { checkActiveIntegrations } from '@/services/oauthIntegrationsService';
 
-import { adminTabHasChanges } from '@/utils/app/admin';
+import { adminConfigLabel, adminTabHasChanges, CONNECTORS_LABEL } from '@/utils/app/admin';
+import {
+  DOCUMENTATION_URL_ERROR,
+  getActiveSupportEmail,
+  normalizeDocumentationUrl,
+} from '@/utils/app/deploymentContact';
 import { AMPLIFY_ASSISTANTS_GROUP_NAME } from '@/utils/app/amplifyAssistants';
 
 import {
@@ -71,8 +77,6 @@ import {
 import { ConversationStorage } from '@/types/conversationStorage';
 import {
   AdminWebSearchConfig,
-  Integration,
-  IntegrationProviders,
   IntegrationSecretsMap,
   IntegrationsMap,
   ProviderSettingsMap,
@@ -88,10 +92,14 @@ import {
 
 import HomeContext from '@/components/Home/home.context';
 
-import { CriticalErrorTrackingTab } from '@/components/Admin/AdminComponents/Critical_Error_Tracking';
 import {
+  ConnectorsLoadStatus,
+  mergeSupportedIntegrations,
+  shouldLoadConnectors,
+} from '@/components/Admin/adminConnectorsLoad';
+import { applyAdminLiveLookups } from '@/components/Admin/adminLiveLookups';
+import type {
   Ast_Group_Data,
-  FeatureDataTab,
   Pptx_TEMPLATES,
 } from '@/components/Admin/AdminComponents/FeatureData';
 import { FeatureFlagsTab } from '@/components/Admin/AdminComponents/FeatureFlags';
@@ -100,16 +108,14 @@ import {
   SupportedModelsTab,
   emptySupportedModel,
 } from '@/components/Admin/AdminComponents/SupportedModels';
-import {
+import type {
   Amplify_Groups,
   CriticalErrorsConfig,
   EmailSupport,
   PromptCostAlert,
 } from '@/components/Admin/AdminUI';
-import { UserCostsModal } from '@/components/Admin/UserCostModal';
 import { REVALIDATE_ROLLOUT_EVENT } from '@/components/NewUI/UIPreferenceBanner';
 import { AdminsCard } from '@/components/NewUI/settings/admin/AdminsCard';
-import { RagMigrationTab } from '@/components/NewUI/settings/admin/RagMigrationTab';
 import { ConfigurationsTab } from '@/components/NewUI/settings/admin/ConfigurationsTab';
 import { DeploymentFeaturesTab } from '@/components/NewUI/settings/admin/DeploymentFeaturesTab';
 import { SystemPromptsTab } from '@/components/NewUI/settings/admin/SystemPromptsTab';
@@ -129,6 +135,34 @@ export const loadingState = (
     variant="inline"
     message="Loading admin configuration…"
   />
+);
+
+// ── Heavy tabs, loaded the first time they are opened ────────────────────────
+const CriticalErrorTrackingTab = dynamic(
+  () =>
+    import('@/components/Admin/AdminComponents/Critical_Error_Tracking').then(
+      (mod) => mod.CriticalErrorTrackingTab,
+    ),
+  { ssr: false, loading: () => loadingState },
+);
+const FeatureDataTab = dynamic(
+  () =>
+    import('@/components/Admin/AdminComponents/FeatureData').then(
+      (mod) => mod.FeatureDataTab,
+    ),
+  { ssr: false, loading: () => loadingState },
+);
+const UserCostsModal = dynamic(
+  () =>
+    import('@/components/Admin/UserCostModal').then((mod) => mod.UserCostsModal),
+  { ssr: false, loading: () => loadingState },
+);
+const RagMigrationTab = dynamic(
+  () =>
+    import('@/components/NewUI/settings/admin/RagMigrationTab').then(
+      (mod) => mod.RagMigrationTab,
+    ),
+  { ssr: false, loading: () => loadingState },
 );
 
 // ── Nav definition ────────────────────────────────────────────────────────────
@@ -242,6 +276,9 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
 
   // ── Loading / data state ──────────────────────────────────────────────────
   const [loadData, setLoadData] = useState(true);
+  // Two-phase load: `fastLoaded` = the saved configs are in (tabs that only need those can show);
+  // `stillLoadingData` stays true until the slow data (secrets, models, groups) is in too.
+  const [fastLoaded, setFastLoaded] = useState(false);
   const [stillLoadingData, setStillLoadingData] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab | 'User Costs'>(
@@ -300,6 +337,7 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
   const [appVars, setAppVars] = useState<{ [key: string]: string }>({});
   const [appSecrets, setAppSecrets] = useState<{ [key: string]: string }>({});
   const [userDocumentationUrl, setUserDocumentationUrl] = useState<string>('');
+  const documentationUrl = normalizeDocumentationUrl(userDocumentationUrl);
   const [defaultTimezone, setDefaultTimezone] =
     useState<string>('America/Chicago');
   const [smartMessagesEnabled, setSmartMessagesEnabled] =
@@ -325,7 +363,7 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
         memory: false,
       },
       allowClassicUiSwitch: true,
-      routingEnabled: false,
+      routingEnabled: true,
     });
   const [astGroups, setAstGroups] = useState<Ast_Group_Data[]>([]);
   const [changedAstGroups, setChangedAstGroups] = useState<string[]>([]);
@@ -341,6 +379,14 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
   const [providerSettings, setProviderSettings] = useState<ProviderSettingsMap>(
     {},
   );
+  // The connector provider requests (one per provider) are sent when the Connectors tab is first
+  // opened, not on load. `supportedIntegrationsRef` holds the saved connector config from the load,
+  // to merge into the providers' lists when they arrive; `connectorsGenerationRef` lets a reload
+  // discard the answer of a request that was still in flight.
+  const connectorsStatusRef = useRef<ConnectorsLoadStatus>('idle');
+  const supportedIntegrationsRef = useRef<IntegrationsMap | null>(null);
+  const connectorsGenerationRef = useRef(0);
+  const [connectorsLoading, setConnectorsLoading] = useState(false);
   const [webSearchConfig, setWebSearchConfig] =
     useState<AdminWebSearchConfig | null>(null);
   const [hasChildModalOpen, setHasChildModalOpen] = useState<boolean>(false);
@@ -355,13 +401,19 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
     useState<boolean>(false);
 
   // ── Tab list (dynamic, based on loaded data) ──────────────────────────────
+  // The Connectors tab is offered whenever the deployment has the connectors feature, even before
+  // the provider lists (fetched on first open) are in.
+  const connectorsEnabled = Object.keys(features).includes('integrations');
   const tabs: AdminNavItem[] = [
     ...BASE_ADMIN_TABS,
-    ...(integrations || featureFlags.webSearch || features.webSearch?.enabled
+    ...(integrations ||
+    connectorsEnabled ||
+    featureFlags.webSearch ||
+    features.webSearch?.enabled
       ? [
           {
             id: 'Integrations' as AdminTab,
-            label: 'Integrations',
+            label: CONNECTORS_LABEL,
             Icon: IconNetwork,
           },
         ]
@@ -406,46 +458,57 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
     'rounded-r border border-neutral-500 px-4 py-1 dark:bg-[#40414F] bg-gray-200 dark:text-neutral-100 text-neutral-900 shadow focus:outline-none dark:border-neutral-800 dark:border-opacity-50';
 
   // ── Integrations ──────────────────────────────────────────────────────────
-  const mergeIntegrationLists = (
-    supported: Integration[] | undefined,
-    base: Integration[] | undefined,
-  ): Integration[] => {
-    if (!supported) return base || [];
-    if (!base) return [];
-    const lookup = new Map(supported.map((i) => [i.id, i]));
-    return base.map((i: Integration) => lookup.get(i.id) ?? i);
-  };
-
-  const getActiveIntegrations = async (supported: IntegrationsMap | null) => {
-    const result = await checkActiveIntegrations(integrationProvidersList);
-    const map: IntegrationsMap = result.integrationLists;
-    if (supported) {
-      Object.keys(map).forEach((k) => {
-        const key = k as IntegrationProviders;
-        map[key] = mergeIntegrationLists(supported[key], map[key]);
-      });
-    }
-    if (Object.keys(map).length > 0) {
-      setIntegrations(map);
-      setIntegrationSecrets(result.secrets);
+  const loadConnectors = async () => {
+    const generation = connectorsGenerationRef.current;
+    connectorsStatusRef.current = 'loading';
+    setConnectorsLoading(true);
+    let loaded = false;
+    try {
+      const result = await checkActiveIntegrations(integrationProvidersList);
+      if (generation !== connectorsGenerationRef.current) return;
+      const map = mergeSupportedIntegrations(
+        result.integrationLists,
+        supportedIntegrationsRef.current,
+      );
+      if (Object.keys(map).length > 0) {
+        setIntegrations(map);
+        setIntegrationSecrets(result.secrets);
+        loaded = true;
+      }
+    } finally {
+      // An empty answer (every provider failed) or an error may be retried the next time the tab opens.
+      if (generation === connectorsGenerationRef.current) {
+        connectorsStatusRef.current = loaded ? 'loaded' : 'idle';
+        setConnectorsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     if (
-      !stillLoadingData &&
-      !integrations &&
-      Object.keys(features).includes('integrations')
-    ) {
-      getActiveIntegrations(null);
-    }
-  }, [features]);
+      shouldLoadConnectors({
+        activeTab,
+        fastLoaded,
+        enabled: connectorsEnabled,
+        status: connectorsStatusRef.current,
+      })
+    )
+      loadConnectors();
+  }, [activeTab, fastLoaded, connectorsEnabled]);
 
   // ── Load data ─────────────────────────────────────────────────────────────
   useEffect(() => {
     const getConfigs = async () => {
       setLoadData(false);
+      setFastLoaded(false);
       setStillLoadingData(true);
+      // A (re)load starts the connectors over: they are fetched again the next time the tab is open.
+      connectorsGenerationRef.current += 1;
+      connectorsStatusRef.current = 'idle';
+      supportedIntegrationsRef.current = null;
+      setConnectorsLoading(false);
+      setIntegrations(null);
+      setIntegrationSecrets({});
       const nonlazyReq = getAdminConfigs();
       const lazyResult = await getAdminConfigs(true);
 
@@ -467,7 +530,7 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
                   provSet[p].azure_admin_consent_provided = false;
               }
             });
-            getActiveIntegrations(intList);
+            supportedIntegrationsRef.current = intList;
             setProviderSettings(provSet);
           }
         }
@@ -519,9 +582,11 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
         if (d[AdminConfigTypes.DEPLOYMENT_FEATURES])
           setDeploymentFeatures(d[AdminConfigTypes.DEPLOYMENT_FEATURES]);
         setAccountNoticeMessage(d[ACCOUNT_NOTICE_CONFIG_KEY] || '');
+        setFastLoaded(true);
         const nonlazyResult = await nonlazyReq;
         if (nonlazyResult.success) {
           const nd = nonlazyResult.data;
+          applyAdminLiveLookups(nd, setCriticalErrorsConfig, setWebSearchConfig);
           setAppVars(nd[AdminConfigTypes.APP_VARS] || {});
           setAppSecrets(nd[AdminConfigTypes.APP_SECRETS] || {});
           const am = nd[AdminConfigTypes.AVAILABLE_MODELS] || {};
@@ -777,7 +842,7 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
         return cfg;
       }
       case AdminConfigTypes.USER_DOCUMENTATION_URL:
-        return userDocumentationUrl;
+        return documentationUrl;
       case AdminConfigTypes.DEFAULT_TIMEZONE:
         return defaultTimezone;
       case AdminConfigTypes.DEFAULT_SMART_MESSAGES:
@@ -795,6 +860,13 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
 
   // ── Validate + Save ───────────────────────────────────────────────────────
   const validateSavedData = () => {
+    if (
+      unsavedConfigs.has(AdminConfigTypes.USER_DOCUMENTATION_URL) &&
+      documentationUrl === null
+    ) {
+      alert(DOCUMENTATION_URL_ERROR);
+      return false;
+    }
     const models = Object.values(availableModels);
     if (
       models.filter(
@@ -905,7 +977,10 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
       homeDispatch({ field: 'powerPointTemplateOptions', value: pptx });
     });
     act([AdminConfigTypes.EMAIL_SUPPORT], () =>
-      homeDispatch({ field: 'supportEmail', value: emailSupport.email }),
+      homeDispatch({
+        field: 'supportEmail',
+        value: getActiveSupportEmail(emailSupport),
+      }),
     );
     act([AdminConfigTypes.AI_EMAIL_DOMAIN], () =>
       homeDispatch({ field: 'aiEmailDomain', value: aiEmailDomain }),
@@ -926,7 +1001,7 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
     act([AdminConfigTypes.USER_DOCUMENTATION_URL], () =>
       homeDispatch({
         field: 'userDocumentationUrl',
-        value: userDocumentationUrl,
+        value: documentationUrl ?? '',
       }),
     );
     act([AdminConfigTypes.DEFAULT_SMART_MESSAGES], () =>
@@ -1014,7 +1089,7 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
           const failed = Array.from(unsavedConfigs).filter(
             (k) => !(k in result.data) || !result.data[k].success,
           );
-          if (failed.length > 0) alert(`Failed to save: ${failed.join(', ')}`);
+          if (failed.length > 0) alert(`Failed to save: ${failed.map(adminConfigLabel).join(', ')}`);
         } else {
           alert(
             'Unable to save configurations at this time. Please try again.',
@@ -1042,8 +1117,10 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
     : tabs;
 
   // ── Tab content ───────────────────────────────────────────────────────────
+  // Tabs that need the slow data (Supported Models, Application Variables, Critical Errors, Integrations, Deployment
+  // and the group list in Feature Data) show their own loader until it arrives; every other tab opens with the fast load.
   const renderContent = () => {
-    if (stillLoadingData || isSaving) {
+    if (!fastLoaded || isSaving) {
       return (
         <NewUILoadingStatus
           open
@@ -1058,7 +1135,6 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
     }
     switch (activeTab) {
       case 'Configurations':
-        if (stillLoadingData) return loadingState;
         return (
           /* AdminsCard renders the new-UI admins section above ConfigurationsTab.
              The original admins card inside ConfigurationsTab is hidden via CSS:
@@ -1281,17 +1357,20 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
               <div className="admin-style-settings-card-header">
                 <div className="flex flex-row items-center gap-3 mb-2">
                   <h3 className="admin-style-settings-card-title">
-                    User Documentation URL
+                    <label htmlFor="new-documentation-url">Documentation URL</label>
                   </h3>
                 </div>
                 <p className="admin-style-settings-card-description">
-                  Configure the URL for user documentation
+                  Enter an HTTPS link to your documentation. Leave it blank to
+                  hide the link.
                 </p>
               </div>
               <div className="mx-4">
                 <input
-                  type="text"
-                  placeholder="https://your-documentation-url.com"
+                  id="new-documentation-url"
+                  type="url"
+                  placeholder="https://docs.example.com"
+                  aria-invalid={documentationUrl === null}
                   value={userDocumentationUrl}
                   onChange={(e) => {
                     setUserDocumentationUrl(e.target.value);
@@ -1354,6 +1433,7 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
         ) : (
           <IntegrationsTab
             integrations={integrations}
+            connectorsLoading={connectorsLoading}
             setIntegrations={setIntegrations}
             integrationSecrets={integrationSecrets}
             setIntegrationSecrets={setIntegrationSecrets}
@@ -1402,7 +1482,9 @@ export const NewAdminModal: FC<NewAdminModalProps> = ({
           </>
         );
       case 'Deployment':
-        return (
+        return stillLoadingData ? (
+          loadingState
+        ) : (
           <DeploymentFeaturesTab
             config={deploymentFeatures}
             setConfig={setDeploymentFeatures}

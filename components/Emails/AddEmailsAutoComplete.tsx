@@ -10,6 +10,7 @@ interface AddEmailsProps {
     handleUpdateEmails: (e: Array<string>) => void;
     displayEmails?: boolean;
     disableEdit?: boolean;
+    autoFocus?: boolean;
 }
 
 // UUID pattern — never display raw UUIDs
@@ -45,7 +46,8 @@ export const AddEmailWithAutoComplete: FC<AddEmailsProps> = ({
     allEmails,
     handleUpdateEmails,
     displayEmails = false,
-    disableEdit = false
+    disableEdit = false,
+    autoFocus = true
 }) => {
     const { state: { amplifyUsers }, dispatch: homeDispatch } = useContext(HomeContext);
     const [input, setInput] = useState<string>('');
@@ -188,6 +190,7 @@ export const AddEmailWithAutoComplete: FC<AddEmailsProps> = ({
                     <div className="flex flex-row gap-2">
                         <div className="w-full relative">
                             <EmailsAutoComplete
+                                autoFocus={autoFocus}
                                 input={input}
                                 setInput={setInput}
                                 allEmails={allEmails.filter((e: string) => !emails.includes(e))}

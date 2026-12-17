@@ -322,9 +322,12 @@ class ChatHomeTests(BaseTest):
 
         time.sleep(3)  # Allow for UI to stabilize
 
-        # Extract all the options from the select element
-        select_element = Select(custom_instructions)
-        option_texts = [option.text for option in select_element.options]
+        # The dropdown is a themed listbox (not a native select): open it and read the option rows
+        custom_instructions.click()
+        options = self.wait.until(
+            EC.presence_of_all_elements_located((By.CSS_SELECTOR, "#customInstructionsSelectList [role='option']"))
+        )
+        option_texts = [option.text for option in options]
 
         # Ensure the options in the select list match the prompt_names list
         print(prompt_names)

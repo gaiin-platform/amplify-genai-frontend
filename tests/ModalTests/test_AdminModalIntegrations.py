@@ -43,12 +43,21 @@ class AccountModalTests(BaseTest):
         
         admin_tabs = self.wait.until(EC.presence_of_all_elements_located((By.ID, "tabName")))
         self.assertGreater(len(admin_tabs), 1, "Expected multiple buttons with ID 'tabName'")
-        admin_supported_models_tab = next((tab for tab in admin_tabs if tab.text == "Integrations"), None)
-        self.assertIsNotNone(admin_supported_models_tab, "The 'Integrations' tab should be present")
-        admin_supported_models_tab.click()
+        connectors_tab = next((tab for tab in admin_tabs if tab.text == "Connectors"), None)
+        self.assertIsNotNone(connectors_tab, "The 'Connectors' tab should be present")
+        connectors_tab.click()
         
         time.sleep(5)
     
+    def open_connector(self, name):
+        button = self.wait.until(EC.element_to_be_clickable((
+            By.XPATH, f"//button[@aria-controls and @aria-expanded and normalize-space(.)='{name}']"
+        )))
+        self.assertEqual(button.get_attribute("aria-expanded"), "false")
+        button.send_keys(Keys.ENTER)
+        self.assertEqual(button.get_attribute("aria-expanded"), "true")
+        return self.wait.until(EC.visibility_of_element_located((By.ID, button.get_attribute("aria-controls"))))
+
     # ----------------- Test Integrations Google -----------------
     def test_presence_of_integrations_google(self):
         
@@ -56,21 +65,11 @@ class AccountModalTests(BaseTest):
         
         time.sleep(5)
         
-        expand_buttons = self.wait.until(EC.presence_of_all_elements_located((By.ID, "expandComponent")))
-        self.assertIsNotNone(expand_buttons, "Expand Buttons are visible should be present")
-        expand_buttons[0].click() # Open the "Google"
-        
-        time.sleep(2)
-        
-        integrations_client_id_label = self.wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, "label[for='integrations-client_id']")))
-        self.assertIsNotNone(integrations_client_id_label, "Integrations client id should be present")
-        
-        integrations_client_secret_label = self.wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, "label[for='integrations-client_secret']")))
-        self.assertIsNotNone(integrations_client_secret_label, "Integrations client secret should be present")
-        
-        integrations_client_tenant_label = self.wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, "label[for='integrations-tenant_id']")))
-        self.assertIsNotNone(integrations_client_tenant_label, "Integrations tenant id should be present")
-        
+        panel = self.open_connector("Google")
+        for field in ("client_id", "tenant_id"):
+            label = panel.find_element(By.CSS_SELECTOR, f"label[for='google-connector-{field}']")
+            self.assertTrue(label.is_displayed())
+
         integration_id_google_calendar = self.wait.until(
             EC.presence_of_element_located((By.ID, "google_calendar"))
         )
@@ -113,21 +112,11 @@ class AccountModalTests(BaseTest):
         
         time.sleep(5)
         
-        expand_buttons = self.wait.until(EC.presence_of_all_elements_located((By.ID, "expandComponent")))
-        self.assertIsNotNone(expand_buttons, "Expand Buttons are visible should be present")
-        expand_buttons[-1].click() # Open the "Microsoft"
-        
-        time.sleep(2)
-        
-        integrations_client_id_label = self.wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, "label[for='integrations-client_id']")))
-        self.assertIsNotNone(integrations_client_id_label, "Integrations client id should be present")
-        
-        integrations_client_secret_label = self.wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, "label[for='integrations-client_secret']")))
-        self.assertIsNotNone(integrations_client_secret_label, "Integrations client secret should be present")
-        
-        integrations_client_tenant_label = self.wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, "label[for='integrations-tenant_id']")))
-        self.assertIsNotNone(integrations_client_tenant_label, "Integrations tenant id should be present")
-        
+        panel = self.open_connector("Microsoft")
+        for field in ("client_id", "tenant_id"):
+            label = panel.find_element(By.CSS_SELECTOR, f"label[for='microsoft-connector-{field}']")
+            self.assertTrue(label.is_displayed())
+
         integration_id_microsoft_calendar = self.wait.until(
             EC.presence_of_element_located((By.ID, "microsoft_calendar"))
         )
@@ -197,8 +186,7 @@ class AccountModalTests(BaseTest):
         
         time.sleep(5)
         
-        expand_buttons = self.wait.until(EC.presence_of_all_elements_located((By.ID, "expandComponent")))
-        self.assertIsNotNone(expand_buttons, "Expand Buttons are visible should be present")
+        self.open_connector("Google")
         
     
     

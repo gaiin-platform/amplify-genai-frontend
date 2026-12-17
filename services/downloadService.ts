@@ -33,32 +33,51 @@ export const friendlyConversionError = (raw: string): string => {
 };
 
 export type ConvertedFileOutcome =
-    | { status: 'ready' }
+    | { status: 'ready'; warning?: string }  // warning: the file was made, but not exactly as asked (e.g. template not applied)
     | { status: 'failed'; reason: string }   // converter wrote an error marker
     | { status: 'timeout' }                  // never showed up in time
     | { status: 'unreachable' }              // network error while polling
     | { status: 'stopped' };                 // caller asked us to stop (e.g. modal closed)
 
 export interface WaitForConvertedFileOptions {
+    /** Marker the converter writes when the file was produced but something asked for (e.g. the template) was not applied. */
+    warningUrl?: string;
     shouldStop?: () => boolean;
     maxTries?: number;
     intervalMs?: number;
 }
 
+// The converter writes the warning marker before the file, so it can be read once the file exists.
+// Older backends return no warningUrl, and a missing or unreadable marker just means no warning.
+const readConversionWarning = async (warningUrl?: string): Promise<string | undefined> => {
+    if (!warningUrl) return undefined;
+    try {
+        const response = await fetch(warningUrl);
+        if (!response.ok) return undefined;
+        return friendlyConversionError(await response.text()) || undefined;
+    } catch (e) {
+        return undefined;
+    }
+};
+
 /**
  * Polls until the converted file at `url` exists. The converter writes a small marker at
  * `errorUrl` when it fails, so we can report the real reason instead of waiting for the timeout.
+ * When the file is ready, a marker at `warningUrl` (if any) is returned as `warning`.
  */
 export const waitForConvertedFile = async (
     url: string,
     errorUrl?: string,
-    { shouldStop, maxTries = 90, intervalMs = 1000 }: WaitForConvertedFileOptions = {},
+    { warningUrl, shouldStop, maxTries = 90, intervalMs = 1000 }: WaitForConvertedFileOptions = {},
 ): Promise<ConvertedFileOutcome> => {
     for (let tries = 0; tries < maxTries; tries++) {
         if (shouldStop?.()) return { status: 'stopped' };
         try {
             const result = await fetch(url);
-            if (result.ok) return { status: 'ready' };
+            if (result.ok) {
+                const warning = await readConversionWarning(warningUrl);
+                return warning ? { status: 'ready', warning } : { status: 'ready' };
+            }
 
             if (errorUrl) {
                 try {

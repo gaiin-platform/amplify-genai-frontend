@@ -51,6 +51,7 @@ import { getActivePlugins } from '@/utils/app/plugin';
 import { getSettings } from '@/utils/app/settings';
 import {
   getFileExtension,
+  normalizePastedFile,
   processDragDropFiles,
   validateFile,
 } from '@/utils/fileHandler';
@@ -78,6 +79,7 @@ import {
   composerCardMinHeight,
 } from '@/components/NewUI/shared/composerLayout';
 import { useStableFeatureFlags } from '@/components/NewUI/shared/useStableFeatureFlags';
+import { useChatActionSendGate } from '@/components/NewUI/shared/useChatActionSendGate';
 import {
   type EffortLevel,
   ModelPicker,
@@ -87,6 +89,7 @@ import {
   RichComposer,
   type RichComposerHandle,
 } from '@/components/NewUI/shared/RichComposer';
+import { useComposerDraft } from '@/components/NewUI/shared/useComposerDraft';
 import {
   PASTE_AS_FILE_THRESHOLD,
   UIAttachment,
@@ -100,6 +103,8 @@ import {
   getConversationConnectorActions,
   withConversationConnectorActions,
 } from '@/components/NewUI/shared/conversationConnectorActions';
+import { useSavedChatContext } from '@/components/NewUI/shared/useSavedChatContext';
+import { getConversationChatTools, toggleManualChatTool, withConversationChatTools, type ManualChatTool } from '@/components/NewUI/shared/conversationChatTools';
 import {
   getAssistantConfiguredTools,
   mergeConfiguredTools,
@@ -122,6 +127,7 @@ import {
   libraryFileToAttachedDocument,
 } from '@/components/NewUI/shared/libraryAttachment';
 import { useConversationAssistant } from '@/components/NewUI/shared/useConversationAssistant';
+import { markUserInteraction } from '@/components/NewUI/shared/lastViewedChat';
 import { getUserDefaultEffort } from '@/components/NewUI/shared/userDefaultEffort';
 import { useOutputTokenBudget } from '@/components/NewUI/shared/useOutputTokenBudget';
 import { useTrack } from '@/components/NewUI/shared/UiAnalytics';
@@ -205,6 +211,8 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
   const richComposerRef = useRef<RichComposerHandle>(null);
   /** The composer's own file picker — see the AttachMenu onAddFiles comment. */
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Unsent text, kept per conversation so it survives switching chats and refresh.
+  const composerDraft = useComposerDraft(richComposerRef, selectedConversation?.id);
   const composerRef = useRef<{ focus: () => void }>({
     focus: () => richComposerRef.current?.focus(),
   });
@@ -239,14 +247,29 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
 
   const selectedConversationRef = useRef(selectedConversation);
   selectedConversationRef.current = selectedConversation;
+  const savedContext = useSavedChatContext(selectedConversation, (conversation) => {
+    selectedConversationRef.current = conversation;
+    handleUpdateSelectedConversation(conversation);
+  });
 
-  // Optional web-search, artifact, and interpreter selection is owned by backend routing.
+  const selectedChatTools = getConversationChatTools(selectedConversation);
+  const toggleChatTool = (tool: ManualChatTool) => {
+    const conversation = selectedConversationRef.current;
+    if (conversation) {
+      const next = withConversationChatTools(conversation, toggleManualChatTool(getConversationChatTools(conversation), tool));
+      selectedConversationRef.current = next;
+      handleUpdateSelectedConversation(next);
+    }
+  };
+
   // Connector selection is stored on this conversation's data so it survives the
   // one-shot home→chat bridge and never leaks into another chat. NewHome writes the
   // destination conversation metadata before the bridge sends the first message.
   const [selectedActions, setSelectedActions] = useState<SelectedAction[]>(() =>
     getConversationConnectorActions(selectedConversation),
   );
+  const [actionsDialog, setActionsDialog] = useState<'browse' | 'configure' | null>(null);
+  useEffect(() => { setActionsDialog(null); }, [selectedConversation?.id]);
   const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>(
     () => getConversationSkillSelection(selectedConversation).skillIds,
   );
@@ -613,7 +636,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
   //   A) attachedDocs have ready S3 keys → call useSendService directly with docs
   //   B) no docs with keys → inject text + click #sendMessage (existing path)
   //
-  const handleSend = useCallback((): boolean => {
+  const sendWithActions = useCallback((selectedActions: SelectedAction[]): boolean => {
     // Read text from the RichComposer before clearing
     const msgText = richComposerRef.current?.getValue() ?? '';
     const hasText = msgText.trim().length > 0;
@@ -639,6 +662,11 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
 
     if (!hasContentToSend && notReadyAttachments.length === 0) return true;
     if (messageIsStreaming) return false;
+    const contextBlock = savedContext.getBlockReason();
+    if (contextBlock) {
+      toast.error(contextBlock);
+      return false;
+    }
     // Another chat is still answering: keep the draft and ask the user to wait.
     if (blockIfOtherChatGenerating(selectedConversation?.id)) return false;
     if (notReadyAttachments.length > 0) {
@@ -685,6 +713,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
     const pastedMessage = buildPastedTextMessage(msgText, pastedAttachments);
     // Clear only after all attachments are ready and the send can proceed.
     richComposerRef.current?.clear();
+    composerDraft.discard();
     setRichHasContent(false);
 
     // configuredTools = the assistant's own tools + the connector actions picked in
@@ -717,6 +746,8 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
       (mergedDocs.length > 0 ||
         pastedAttachments.length > 0 ||
         selectedActions.length > 0 ||
+        savedContext.artifactChips.length > 0 ||
+        savedContext.conversationEntries.length > 0 ||
         !!selectedWorkflowRef.current ||
         selectedSkillIdsRef.current.length > 0) &&
       selectedConversation
@@ -844,13 +875,15 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
     activeAssistant,
     selectedModelId,
     availableModels,
-    selectedActions,
+    savedContext,
     featureFlags,
     handleUpdateConversation,
     priorDataSources,
     selectedEffort,
     track,
+    composerDraft,
   ]);
+  const handleSend = useChatActionSendGate(selectedActions, selectedConversation?.id, () => richComposerRef.current?.getValue(), sendWithActions);
 
   // ── Stop generation ───────────────────────────────────────────────────────
   const handleStop = () => {
@@ -1078,6 +1111,35 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
           handleDocSetAbortController({ ...doc, id: resolvedId }, abort);
         };
 
+        // handleFile reports a failed upload/processing here so the card flips to
+        // 'failed' (with Retry) right away instead of waiting for the stall timeout.
+        const handleUploadFailed = (
+          doc: AttachedDocument | undefined,
+          message: string,
+        ) => {
+          const id = doc?.id ?? sentinelToDocRef.current[sentinelId] ?? sentinelId;
+          if (
+            cancelledUploadsRef.current.has(id) ||
+            cancelledUploadsRef.current.has(sentinelId)
+          )
+            return;
+          [id, sentinelId].forEach((timerId) => {
+            if (uploadTimeoutsRef.current[timerId]) {
+              clearTimeout(uploadTimeoutsRef.current[timerId]);
+              delete uploadTimeoutsRef.current[timerId];
+            }
+          });
+          delete abortUploadsRef.current[id];
+          setAttachedDocs((prev) => prev.filter((d) => d.id !== id));
+          setUIAttachments((prev) =>
+            prev.map((a) =>
+              a.id === id && a.status === 'uploading'
+                ? { ...a, status: 'failed' as const, error: message }
+                : a,
+            ),
+          );
+        };
+
         handleFile(
           file,
           wrappedAttach,
@@ -1090,6 +1152,8 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
           false, // chat uploads are never RAG'd
           {}, // extra props
           [], // tags
+          undefined, // onSensitivityBlock (falls back to alert)
+          handleUploadFailed,
         );
       } catch {
         // silently ignore — user sees no card but the file isn't lost
@@ -1235,6 +1299,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
   // Keep Send available for pending attachments so the user can see why it is blocked.
   const hasContent = richHasContent || uiAttachments.length > 0;
   const canSend = !messageIsStreaming && hasContent;
+  const savedContextBlock = savedContext.getBlockReason();
 
   return (
     <div
@@ -1333,14 +1398,21 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
           <RichComposer
             ref={richComposerRef}
             onSend={() => handleSend()}
-            onChange={(value) => setRichHasContent(value.trim().length > 0)}
+            onChange={(value) => {
+              composerDraft.onChange();
+              if (value.trim().length > 0) markUserInteraction(); // typing stops the last-chat restore
+              setRichHasContent(value.trim().length > 0);
+            }}
             onLargePaste={(pastedText) => {
               setUIAttachments((prev) => [
                 ...prev,
                 createPasteAttachment(pastedText),
               ]);
             }}
-            onImagePaste={addFileToRail}
+            onImagePaste={(file) => {
+              // Pasted files often arrive with no name or a wrong/empty type.
+              void normalizePastedFile(file).then(addFileToRail);
+            }}
             placeholder="Write a message…"
             hasExternalContent={uiAttachments.some((a) => a.status === 'ready')}
             editorClassName="max-h-[288px] overflow-y-auto"
@@ -1361,8 +1433,9 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
             }}
           >
             {/* Left: attach + chips */}
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <AttachMenu
+                savedContext={messageIsStreaming ? undefined : savedContext}
                 isNewChat={false}
                 onAddFiles={() => {
                   // Use the composer's own input, not ChatInput's hidden
@@ -1376,6 +1449,10 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
                 onAddIntegrationFile={(file) => attachFiles([file])}
                 selectedActions={selectedActions}
                 onActionsChange={updateSelectedActions}
+                selectedChatTools={selectedChatTools}
+                onToggleChatTool={toggleChatTool}
+                actionsDialog={actionsDialog}
+                onActionsDialogChange={setActionsDialog}
                 selectedSkillIds={selectedSkillIds}
                 onSkillIdsChange={updateSelectedSkillIds}
                 selectedWorkflow={selectedWorkflow}
@@ -1383,20 +1460,27 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
                 chatEndpoint={chatEndpoint ?? undefined}
                 composerRef={composerRef}
               />
-              <AttachMenuChips
-                assistantName={activeAssistantName}
-                onRemoveAssistant={detachAssistant}
-                selectedActions={selectedActions}
-                onRemoveActions={() => updateSelectedActions([])}
-                selectedSkillIds={selectedSkillIds}
-                onRemoveSkills={() => updateSelectedSkillIds([])}
-                selectedWorkflow={selectedWorkflow}
-                onRemoveWorkflow={() => updateSelectedWorkflow(null)}
-              />
+              <div className="flex min-w-0 items-center gap-2 overflow-x-auto [scrollbar-width:thin]">
+                <AttachMenuChips
+                  savedContext={savedContext}
+                  savedContextReadOnly={messageIsStreaming}
+                  assistantName={activeAssistantName}
+                  onRemoveAssistant={detachAssistant}
+                  selectedActions={selectedActions}
+                  onRemoveActions={() => updateSelectedActions([])}
+                  onConfigureActions={() => setActionsDialog('configure')}
+                  selectedChatTools={selectedChatTools}
+                  onToggleChatTool={toggleChatTool}
+                  selectedSkillIds={selectedSkillIds}
+                  onRemoveSkills={() => updateSelectedSkillIds([])}
+                  selectedWorkflow={selectedWorkflow}
+                  onRemoveWorkflow={() => updateSelectedWorkflow(null)}
+                />
+              </div>
             </div>
 
             {/* Right: send/stop + model picker at the composer edge */}
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <ModelPicker
                 selectedModelId={selectedModelId}
                 selectedEffort={selectedEffort}
@@ -1429,17 +1513,18 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
                   {/* Send — idle + has content */}
                   <button
                     type="button"
+                    disabled={!!savedContextBlock}
                     className="absolute inset-0 flex items-center justify-center rounded-[8px] transition-all duration-[120ms]"
                     style={{
                       background: 'var(--accent)',
                       color: 'var(--accent-fg)',
-                      opacity: !messageIsStreaming && canSend ? 1 : 0,
+                      opacity: !messageIsStreaming && canSend ? (savedContextBlock ? 0.5 : 1) : 0,
                       pointerEvents:
                         !messageIsStreaming && canSend ? 'auto' : 'none',
                       cursor: 'pointer',
                     }}
-                    onClick={handleSend}
-                    title="Send (Enter)"
+                    onClick={() => handleSend()}
+                    title={savedContextBlock || 'Send (Enter)'}
                     aria-label="Send message"
                   >
                     <IconArrowUp size={18} strokeWidth={2.5} />
