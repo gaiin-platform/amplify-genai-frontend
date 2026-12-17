@@ -41,9 +41,12 @@
 FROM --platform=linux/amd64 alpine:3.24 AS production
 
 # Use the same musl-based Node binary as the build stage and install its runtime libraries.
+# The version floors force a rebuild of this layer when the GHA build cache holds an older one:
+# `apk upgrade` alone is replayed from cache, which kept busybox at 1.37.0-r32 (CVE-2026-38754).
 RUN apk upgrade --no-cache && \
     apk add --no-cache ca-certificates libstdc++ \
-        'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' && \
+        'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' \
+        'busybox>=1.37.0-r33' 'busybox-binsh>=1.37.0-r33' 'ssl_client>=1.37.0-r33' && \
     addgroup -S appgroup && adduser -S -G appgroup appuser
 COPY --from=base /usr/local/bin/node /usr/local/bin/node
 
