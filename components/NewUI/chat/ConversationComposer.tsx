@@ -1433,7 +1433,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
             }}
           >
             {/* Left: attach + chips */}
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-[30px] items-center gap-2">
               <AttachMenu
                 savedContext={messageIsStreaming ? undefined : savedContext}
                 isNewChat={false}
@@ -1480,7 +1480,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
             </div>
 
             {/* Right: send/stop + model picker at the composer edge */}
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex min-w-0 shrink items-center gap-2">
               <ModelPicker
                 selectedModelId={selectedModelId}
                 selectedEffort={selectedEffort}
@@ -1492,7 +1492,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
               />
 
               {(messageIsStreaming || canSend) && (
-                <div className="relative h-[32px] w-[32px]">
+                <div className="relative h-[32px] w-[32px] shrink-0">
                   {/* Stop — when streaming */}
                   <button
                     type="button"

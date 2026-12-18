@@ -10,17 +10,25 @@ import { ArtifactSplitterLayer } from '../ArtifactSplitterLayer';
 
 const STORAGE_KEY = 'nui-artifact-panel-ratio';
 
+let shell: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+let captured: Set<number>;
+let observerCallbacks: Array<() => void>;
+let shellWidth = 1600;
+
 class StubResizeObserver {
+    constructor(cb: () => void) { observerCallbacks.push(cb); }
     observe() {}
     unobserve() {}
     disconnect() {}
 }
 
-let shell: HTMLDivElement;
-let root: ReturnType<typeof createRoot>;
-let captured: Set<number>;
+const resizeShell = (width: number) =>
+    act(async () => { shellWidth = width; observerCallbacks.forEach((cb) => cb()); });
 
 beforeEach(async () => {
+    shellWidth = 1600;
+    observerCallbacks = [];
     (globalThis as any).ResizeObserver = StubResizeObserver;
     const store = new Map<string, string>();
     vi.stubGlobal('localStorage', {
@@ -34,7 +42,7 @@ beforeEach(async () => {
     captured = new Set();
 
     shell = document.createElement('div');
-    Object.defineProperty(shell, 'clientWidth', { value: 1600, configurable: true });
+    Object.defineProperty(shell, 'clientWidth', { get: () => shellWidth, configurable: true });
     document.body.appendChild(shell);
 
     // jsdom has no pointer capture API.
@@ -124,6 +132,61 @@ describe('ArtifactSplitterLayer', () => {
         await act(async () => { window.dispatchEvent(new CustomEvent('openArtifactsTrigger', { detail: { isOpen: false } })); });
         expect(shell.hasAttribute('data-resizing')).toBe(false);
         expect(document.body.style.userSelect).toBe('');
+        expect(shell.style.getPropertyValue('--nui-panel-w')).toBe('');
+    });
+});
+
+describe('ArtifactSplitterLayer responsive layout', () => {
+    it('uses the shell width, not the viewport, to switch to overlay mode', async () => {
+        expect(shell.hasAttribute('data-artifact-overlay')).toBe(false);
+        await resizeShell(700);
+        expect(shell.getAttribute('data-artifact-overlay')).toBe('true');
+        expect(shell.style.getPropertyValue('--nui-panel-w')).toBe('');
+        expect(splitter()).toBeNull();
+        await resizeShell(1200);
+        expect(shell.hasAttribute('data-artifact-overlay')).toBe(false);
+        expect(shell.style.getPropertyValue('--nui-panel-w')).toMatch(/^\d+px$/);
+        expect(splitter()).not.toBeNull();
+    });
+
+    it('keeps both proportional floors satisfiable on a narrow two-column shell', async () => {
+        await resizeShell(780);
+        const panelW = parseFloat(shell.style.getPropertyValue('--nui-panel-w'));
+        expect(panelW).toBeGreaterThanOrEqual(0.45 * 780 - 1);
+        expect(780 - panelW).toBeGreaterThanOrEqual(0.55 * 780 - 1);
+    });
+
+    it('restores the preferred ratio after a narrow shell (zoom in, then back out)', async () => {
+        localStorage.setItem(STORAGE_KEY, '0.6');
+        // re-open to pick up the stored preference
+        await act(async () => { window.dispatchEvent(new CustomEvent('openArtifactsTrigger', { detail: { isOpen: false } })); });
+        await act(async () => { window.dispatchEvent(new CustomEvent('openArtifactsTrigger', { detail: { isOpen: true } })); });
+        await act(async () => { await new Promise((r) => requestAnimationFrame(() => r(null))); });
+        expect(parseFloat(shell.style.getPropertyValue('--nui-panel-w'))).toBe(960);
+
+        await resizeShell(800); // clamped to the 55% chat floor: panel <= 360 ... 
+        const clamped = parseFloat(shell.style.getPropertyValue('--nui-panel-w'));
+        expect(clamped).toBeLessThanOrEqual(0.45 * 800 + 1);
+
+        await resizeShell(1600); // zoom back out
+        expect(parseFloat(shell.style.getPropertyValue('--nui-panel-w'))).toBe(960);
+        expect(localStorage.getItem(STORAGE_KEY)).toBe('0.6'); // never overwritten by the clamp
+    });
+
+    it('sets data-chat-col from the chat column width', async () => {
+        await resizeShell(1000); // 50% panel => chat 500 => narrow
+        expect(shell.getAttribute('data-chat-col')).toBe('narrow');
+        await resizeShell(900); // chat floor min(480, 495)=480... panel 450 => chat 450 => tight
+        expect(shell.getAttribute('data-chat-col')).toBe('tight');
+        await resizeShell(1600); // chat 800
+        expect(shell.hasAttribute('data-chat-col')).toBe(false);
+    });
+
+    it('removes the layout attributes when the panel closes', async () => {
+        await resizeShell(700);
+        await act(async () => { window.dispatchEvent(new CustomEvent('openArtifactsTrigger', { detail: { isOpen: false } })); });
+        expect(shell.hasAttribute('data-artifact-overlay')).toBe(false);
+        expect(shell.hasAttribute('data-chat-col')).toBe(false);
         expect(shell.style.getPropertyValue('--nui-panel-w')).toBe('');
     });
 });
