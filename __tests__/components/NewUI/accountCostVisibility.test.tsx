@@ -47,7 +47,7 @@ afterEach(() => {
 });
 
 describe('Account settings cost column', () => {
-  it('shows "This month" spend only for the No COA account, never for COA accounts', async () => {
+  it('shows "This month" spend for COA accounts, never for the No COA account', async () => {
     request.mockResolvedValueOnce({
       success: true,
       version: 'v1',
@@ -76,12 +76,12 @@ describe('Account settings cost column', () => {
         .parentElement!.parentElement!.textContent ?? '';
 
     const general = rowText(noCoaAccount.id);
-    expect(general).toContain('This month');
-    expect(general).toContain('$3.00');
+    expect(general).not.toContain('This month');
+    expect(general).not.toContain('$3.00');
 
     const coa = rowText('COA-1');
-    expect(coa).not.toContain('This month');
-    expect(coa).not.toContain('$30.00');
+    expect(coa).toContain('This month');
+    expect(coa).toContain('$30.00');
     expect(host.textContent!.match(/This month/g)).toHaveLength(1);
   });
 });
