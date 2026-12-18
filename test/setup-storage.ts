@@ -19,7 +19,7 @@ class MemoryStorage implements Storage {
     return this.store.has(key) ? this.store.get(key)! : null;
   }
   key(index: number) {
-    return [...this.store.keys()][index] ?? null;
+    return Array.from(this.store.keys())[index] ?? null;
   }
   removeItem(key: string) {
     this.store.delete(key);
@@ -47,3 +47,6 @@ if (typeof window !== 'undefined') {
     });
   }
 }
+
+// Marks this file as a module (required by `isolatedModules`; Next's build type-checks it).
+export {};
