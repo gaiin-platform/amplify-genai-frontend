@@ -8,11 +8,10 @@
  *   fills the remainder. This guarantees the panel is always anchored to the
  *   right edge and the chat column never collapses below its minimum.
  *
- * CSS variables written on the shell element:
- *   --nui-panel-w       right-column pixel width, e.g. "640px"
- *   --nui-artifact-panel-w   panel offsetWidth = panelW − 16 (8px margins each side)
- *                            used by .new-ui-header and .new-ui-composer-dock for
- *                            their `right` inset.
+ * CSS variable written on the shell element (the only one):
+ *   --nui-panel-w       right-column width, whole device pixels, e.g. "640px"
+ * The header / composer / jump-button insets are derived from it in CSS
+ * (`--nui-artifact-panel-w` on .new-ui-chat-shell), so there is a single source of truth.
  *
  * Responsibilities:
  *   1. Listen for openArtifactsTrigger to show/hide.
@@ -35,6 +34,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
+
+import { snapToDevicePixel } from './artifactPanelWidth';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 /** Minimum width of the left (chat) column in pixels. */
@@ -60,6 +61,10 @@ export const ArtifactSplitterLayer: React.FC<Props> = ({ shellRef }) => {
   // Tracks the current ratio without causing re-renders on every frame.
   const panelRatioRef = useRef(DEFAULT_RATIO);
 
+  // Whether a drag is in progress. A ref (not just `isDragging` state) so the teardown paths
+  // (pointer up / cancel / lost capture / unmount) are idempotent and never act on stale closures.
+  const draggingRef = useRef(false);
+
   // Drag start state
   const dragStartXRef = useRef(0);
   const dragStartPanelWRef = useRef(0);
@@ -67,24 +72,20 @@ export const ArtifactSplitterLayer: React.FC<Props> = ({ shellRef }) => {
   // ── Helpers ───────────────────────────────────────────────────────────────
 
   /**
-   * Clamp panelPx to [MIN_PANEL_WIDTH, totalWidth − MIN_CHAT_WIDTH], write
-   * --nui-panel-w and --nui-artifact-panel-w onto the shell synchronously.
-   *
-   * --nui-artifact-panel-w = panelW − 16  (accounts for 8px left + right margins
-   *   on #artifactsTab, so .new-ui-header right = panelW and composer right = panelW−16)
+   * Clamp panelPx to [MIN_PANEL_WIDTH, totalWidth − MIN_CHAT_WIDTH], snap it to whole
+   * device pixels and write --nui-panel-w onto the shell synchronously.
    */
   const applySplit = useCallback(
     (panelPx: number) => {
       const shell = shellRef.current;
       if (!shell) return;
       const totalWidth = shell.clientWidth;
-      const clamped = Math.max(
-        MIN_PANEL_WIDTH,
-        Math.min(totalWidth - MIN_CHAT_WIDTH, panelPx),
+      const clamped = snapToDevicePixel(
+        Math.max(MIN_PANEL_WIDTH, Math.min(totalWidth - MIN_CHAT_WIDTH, panelPx)),
+        window.devicePixelRatio,
       );
       panelRatioRef.current = clamped / totalWidth;
       shell.style.setProperty('--nui-panel-w', `${clamped}px`);
-      shell.style.setProperty('--nui-artifact-panel-w', `${clamped - 16}px`);
     },
     [shellRef],
   );
@@ -117,7 +118,6 @@ export const ArtifactSplitterLayer: React.FC<Props> = ({ shellRef }) => {
       const shell = shellRef.current;
       if (shell) {
         shell.style.removeProperty('--nui-panel-w');
-        shell.style.removeProperty('--nui-artifact-panel-w');
       }
       return;
     }
@@ -177,6 +177,27 @@ export const ArtifactSplitterLayer: React.FC<Props> = ({ shellRef }) => {
 
   // ── Drag — Pointer Capture API ────────────────────────────────────────────
 
+  /**
+   * Single teardown for every way a drag can end: pointer up, pointer cancel, lost pointer
+   * capture (e.g. a zoom change or an interrupted gesture mid-drag), a move with no button held,
+   * or the splitter unmounting. Idempotent: pointer up releases capture, which fires
+   * lostpointercapture, which lands here a second time.
+   */
+  const endDrag = useCallback(() => {
+    if (!draggingRef.current) return;
+    draggingRef.current = false;
+    setIsDragging(false);
+    document.body.style.userSelect = '';
+    shellRef.current?.removeAttribute('data-resizing');
+
+    // Persist the ratio the user ended up with
+    try {
+      localStorage.setItem(STORAGE_KEY, String(panelRatioRef.current));
+    } catch {
+      /* localStorage unavailable */
+    }
+  }, [shellRef]);
+
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       e.preventDefault();
@@ -185,6 +206,7 @@ export const ArtifactSplitterLayer: React.FC<Props> = ({ shellRef }) => {
       dragStartXRef.current = e.clientX;
       dragStartPanelWRef.current = getCurrentPanelW();
 
+      draggingRef.current = true;
       setIsDragging(true);
       document.body.style.userSelect = 'none';
 
@@ -196,30 +218,36 @@ export const ArtifactSplitterLayer: React.FC<Props> = ({ shellRef }) => {
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (!isDragging) return;
+      if (!draggingRef.current) return;
+      // No button held: the release was missed (capture lost, button released outside the window).
+      if (e.buttons === 0) {
+        endDrag();
+        return;
+      }
       const delta = e.clientX - dragStartXRef.current;
       // Drag right → chat gets wider → panel gets narrower (delta > 0 → smaller panelW)
       applySplit(dragStartPanelWRef.current - delta);
     },
-    [isDragging, applySplit],
+    [applySplit, endDrag],
   );
 
   const handlePointerUp = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-      setIsDragging(false);
-      document.body.style.userSelect = '';
-      shellRef.current?.removeAttribute('data-resizing');
-
-      // Persist ratio on release
-      try {
-        localStorage.setItem(STORAGE_KEY, String(panelRatioRef.current));
-      } catch {
-        /* localStorage unavailable */
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
       }
+      endDrag();
     },
-    [shellRef],
+    [endDrag],
   );
+
+  // The splitter renders null when the panel closes or goes fullscreen; end any drag in flight
+  // so `data-resizing` and `body.userSelect` are never left behind by a removed element.
+  const splitterVisible = isOpen && !isFullscreen;
+  useEffect(() => {
+    if (!splitterVisible) endDrag();
+  }, [splitterVisible, endDrag]);
+  useEffect(() => endDrag, [endDrag]);
 
   // ── Double-click: reset to 50/50 ─────────────────────────────────────────
 
@@ -275,6 +303,8 @@ export const ArtifactSplitterLayer: React.FC<Props> = ({ shellRef }) => {
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onPointerCancel={endDrag}
+      onLostPointerCapture={endDrag}
       onDoubleClick={handleDoubleClick}
       onKeyDown={handleKeyDown}
       role="separator"

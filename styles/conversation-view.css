@@ -142,6 +142,12 @@
    The fallback (180px) covers the default composer height on initial paint. */
 .new-ui-chat-shell {
   padding-bottom: var(--nui-composer-inset, 180px);
+  /* Single source of truth for the header / composer / jump-button insets while an artifact
+     is open: derived from --nui-panel-w (the only width ArtifactSplitterLayer writes) instead of
+     being written by a second, independent measurement. When no artifact is open --nui-panel-w
+     is unset, this is invalid at computed-value time, and every `var(--nui-artifact-panel-w, …)`
+     consumer uses its fallback. The 16px is #artifactsTab's 8px margin on each side. */
+  --nui-artifact-panel-w: calc(var(--nui-panel-w) - 16px);
 }
 
 [data-new-ui="true"] .chatcontainer {
@@ -5104,7 +5110,7 @@
 }
 
 /* ─── 5. Composer constraint — don't overlap the artifact panel ─────────────
-   ArtifactPanelLayer writes --nui-artifact-panel-w on the shell when open.
+   --nui-artifact-panel-w is derived from --nui-panel-w on the shell (see .new-ui-chat-shell).
    Overrides the existing `right: var(--nui-sb-clear)` rule for both the
    composer dock and the jump-to-latest button wrapper. */
 [data-new-ui="true"] .new-ui-composer-dock {
@@ -5309,7 +5315,9 @@
   width: 10px;
   transform: translateX(50%);
   cursor: col-resize;
-  z-index: 25;
+  /* Above .new-ui-header (z-index 30), whose right edge sits exactly on the column boundary and
+     would otherwise cover the left half of this hit area (and line) along the header's height. */
+  z-index: 31;
   display: flex;
   align-items: stretch;
   justify-content: center;
@@ -5324,19 +5332,20 @@
   border-radius: 2px;
 }
 
+/* Fixed width: only the colour changes on hover/drag/focus. Animating width moved both edges by
+   half a pixel and, at fractional zoom, re-anti-aliased the line every frame. */
 [data-new-ui="true"] .new-ui-artifact-splitter-line {
   width: 2px;
   border-radius: 2px;
   background: var(--border-subtle);
   flex-shrink: 0;
-  transition: background 0.12s, width 0.12s;
+  transition: background 0.12s;
 }
 
 [data-new-ui="true"] .new-ui-artifact-splitter:hover .new-ui-artifact-splitter-line,
 [data-new-ui="true"] .new-ui-artifact-splitter[data-dragging="true"] .new-ui-artifact-splitter-line,
 [data-new-ui="true"] .new-ui-artifact-splitter:focus-visible .new-ui-artifact-splitter-line {
   background: var(--accent, #6366f1);
-  width: 3px;
 }
 
 /* Scheduled Tasks list/editor splitter — match the artifact divider's accessible
@@ -5387,8 +5396,8 @@
    would otherwise span the full shell including the artifact column.
 
    --nui-artifact-panel-w = --nui-panel-w − 16 (accounts for 8px left+right
-   margins on #artifactsTab).  Adding 16px back places the header's right edge
-   exactly at the grid column boundary so the 8px gap is unobscured. */
+   margins on #artifactsTab; derived in CSS on .new-ui-chat-shell).  Adding 16px
+   back places the header's right edge exactly at the grid column boundary. */
 [data-new-ui="true"] .new-ui-header {
   right: calc(var(--nui-artifact-panel-w, var(--nui-sb-clear)) + 16px) !important;
 }
