@@ -4,9 +4,8 @@
  * Responsibilities:
  *  1. Listens for `openArtifactsTrigger` window events to track panel open/close
  *     and the currently displayed artifact index.
- *  2. When open, observes #artifactsTab width via ResizeObserver and writes
- *     --nui-artifact-panel-w onto the ConversationViewShell shell div, so the
- *     composer and jump-button constrain themselves to the chat column.
+ *  2. (The header/composer/jump-button insets are derived in CSS from
+ *     --nui-panel-w, which ArtifactSplitterLayer owns; nothing is measured here.)
  *  3. Injects a #nui-artifact-header-root div as the first child of
  *     #artifactsTab's inner flex column, then portals the header UI into it.
  *  4. Header contains (left→right):
@@ -42,7 +41,6 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import React, {
-  MutableRefObject,
   useCallback,
   useContext,
   useEffect,
@@ -58,6 +56,7 @@ import { resolveNUIType, sniffContentType } from '@/types/artifacts';
 
 import HomeContext from '@/components/Home/home.context';
 import { useTrack } from '@/components/NewUI/shared/UiAnalytics';
+import { ARTIFACT_FULLSCREEN_ATTR } from './artifactPanelWidth';
 
 import { ArtifactExportMenu } from '@/components/NewUI/shared/ArtifactExportMenu';
 import { renameArtifactInConversation } from '@/components/NewUI/shared/artifactLibraryModel';
@@ -89,11 +88,7 @@ function isLikelyTruncated(content: string): boolean {
   return false;
 }
 
-interface Props {
-  shellRef: MutableRefObject<HTMLDivElement | null>;
-}
-
-export const ArtifactPanelLayer: React.FC<Props> = ({ shellRef }) => {
+export const ArtifactPanelLayer: React.FC = () => {
   const {
     state: {
       selectedArtifacts,
@@ -159,34 +154,6 @@ export const ArtifactPanelLayer: React.FC<Props> = ({ shellRef }) => {
     }
   }, [selectedArtifacts]);
 
-  // ── Write --nui-artifact-panel-w CSS var ──────────────────────────────────
-  useEffect(() => {
-    if (!isOpen) {
-      shellRef.current?.style.removeProperty('--nui-artifact-panel-w');
-      return;
-    }
-
-    const measurePanel = () => {
-      const panel = document.getElementById('artifactsTab');
-      if (!panel || !shellRef.current) return;
-      shellRef.current.style.setProperty(
-        '--nui-artifact-panel-w',
-        `${panel.offsetWidth}px`,
-      );
-    };
-
-    const raf = requestAnimationFrame(() => {
-      measurePanel();
-      const panel = document.getElementById('artifactsTab');
-      if (!panel) return;
-      const ro = new ResizeObserver(measurePanel);
-      ro.observe(panel);
-      return () => ro.disconnect();
-    });
-
-    return () => cancelAnimationFrame(raf);
-  }, [isOpen, shellRef]);
-
   // ── Inject / remove #nui-artifact-header-root ────────────────────────────
   useEffect(() => {
     if (!isOpen) {
@@ -238,9 +205,9 @@ export const ArtifactPanelLayer: React.FC<Props> = ({ shellRef }) => {
     const panel = document.getElementById('artifactsTab');
     if (!panel) return;
     if (isFullscreen) {
-      panel.setAttribute('data-artifact-fullscreen', 'true');
+      panel.setAttribute(ARTIFACT_FULLSCREEN_ATTR, 'true');
     } else {
-      panel.removeAttribute('data-artifact-fullscreen');
+      panel.removeAttribute(ARTIFACT_FULLSCREEN_ATTR);
     }
   }, [isFullscreen]);
 

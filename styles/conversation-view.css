@@ -142,6 +142,12 @@
    The fallback (180px) covers the default composer height on initial paint. */
 .new-ui-chat-shell {
   padding-bottom: var(--nui-composer-inset, 180px);
+  /* Single source of truth for the header / composer / jump-button insets while an artifact
+     is open: derived from --nui-panel-w (the only width ArtifactSplitterLayer writes) instead of
+     being written by a second, independent measurement. When no artifact is open --nui-panel-w
+     is unset, this is invalid at computed-value time, and every `var(--nui-artifact-panel-w, …)`
+     consumer uses its fallback. The 16px is #artifactsTab's 8px margin on each side. */
+  --nui-artifact-panel-w: calc(var(--nui-panel-w) - 16px);
 }
 
 [data-new-ui="true"] .chatcontainer {
@@ -4352,6 +4358,20 @@
  }
 }
 
+/* Essential "in progress" indicators are slowed, not frozen: the blanket rule above would leave a
+   spinner as a static arc (one 0.01ms iteration), which reads as hung. Same intent as
+   `.nui-generating-spinner` in globals.css, which that blanket overrode. Mark an element with
+   data-nui-essential-motion to opt in. Higher specificity than the blanket, so order is irrelevant. */
+@media (prefers-reduced-motion: reduce) {
+  [data-new-ui="true"] [data-nui-essential-motion],
+  [data-new-ui-shell="true"] [data-nui-essential-motion],
+  [data-new-ui="true"] .nui-generating-spinner,
+  [data-new-ui-shell="true"] .nui-generating-spinner {
+    animation-duration: 3s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+
 /* ─────────────────────────────────────────────────────────────────────────────
    Sources disclosure — NewUISourcesLayer
    (chat-pane-migration-spec.md Sources redesign)
@@ -5104,7 +5124,7 @@
 }
 
 /* ─── 5. Composer constraint — don't overlap the artifact panel ─────────────
-   ArtifactPanelLayer writes --nui-artifact-panel-w on the shell when open.
+   --nui-artifact-panel-w is derived from --nui-panel-w on the shell (see .new-ui-chat-shell).
    Overrides the existing `right: var(--nui-sb-clear)` rule for both the
    composer dock and the jump-to-latest button wrapper. */
 [data-new-ui="true"] .new-ui-composer-dock {
@@ -5177,18 +5197,21 @@
   min-width: unset !important;
 }
 
-/* ─── 10. Mobile: full-screen overlay on narrow viewports ────────────────── */
-@media (max-width: 900px) {
-  [data-new-ui="true"] #artifactsTab {
-    position: fixed !important;
-    inset: 0 !important;
-    width: 100vw !important;
-    height: 100dvh !important;
-    border-radius: 0 !important;
-    margin: 0 !important;
-    z-index: 100 !important;
-    min-width: unset !important;
-  }
+/* ─── 10. Narrow shell: full-screen overlay instead of a second column ─────
+   Decided from the SHELL's width (ArtifactSplitterLayer sets data-artifact-overlay when it is
+   narrower than OVERLAY_BREAKPOINT), not the viewport's: the sidebar takes 280px of the viewport,
+   so a viewport media query fits the two columns in a shell that is already too narrow for them.
+   In this mode --nui-panel-w is unset and the grid below collapses to a single track, so the chat
+   column keeps the whole shell under the overlay. Fullscreen (rule 9) keeps precedence. */
+[data-new-ui="true"][data-artifact-overlay="true"] #artifactsTab:not([data-artifact-fullscreen="true"]) {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+  z-index: 100 !important;
+  min-width: unset !important;
 }
 
 /* ─── 11. Inline card shimmer animation ─────────────────────────────────── */
@@ -5279,12 +5302,29 @@
 [data-new-ui="true"] .flex.h-full.grid.grid-cols-2 {
   flex: 1 !important;
   min-height: 0 !important;
-  grid-template-columns: minmax(var(--nui-chat-min, 480px), 1fr) var(--nui-panel-w, 50%) !important;
+  /* Proportional floor: 480px, but never more than 55% of the shell (the JS floors in
+     artifactPanelWidth.ts use the same numbers), so the tracks always fit the shell. */
+  grid-template-columns: minmax(var(--nui-chat-min, min(480px, 55%)), 1fr) var(--nui-panel-w, 50%) !important;
 }
 
-/* Kill Artifacts.tsx's dynamicWidth inline style — the grid track owns the width. */
+/* Overlay mode (rule 10): the panel is out of flow, so don't reserve an empty second track. */
+[data-new-ui="true"][data-artifact-overlay="true"] .flex.h-full.grid.grid-cols-2 {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+/* Kill Artifacts.tsx's dynamicWidth inline style — the grid track owns the width.
+   Also kill its inline `transition: width`: leaving fullscreen (100vw → grid track) would otherwise
+   animate the panel width, and the header/composer insets follow that width every frame. */
 [data-new-ui="true"] #artifactsTab {
-  width: 100% !important;
+  /* `auto`, not 100%: a grid item with a definite 100% width resolves against the track and then
+     adds its 8px margins, overflowing the track by 16px (clipped by the shell). `auto` stretches
+     the box to track - margins, so offsetWidth = --nui-panel-w - 16, which is what the derived
+     --nui-artifact-panel-w assumes. */
+  width: auto !important;
+  /* Artifacts.tsx also sets an inline min-width: 400px, a second hard floor that would overflow
+     a track narrower than that (the floors are proportional now). */
+  min-width: 0 !important;
+  transition: none !important;
 }
 
 /* ─── 16a. Artifact splitter handle ──────────────────────────────────────────
@@ -5306,7 +5346,9 @@
   width: 10px;
   transform: translateX(50%);
   cursor: col-resize;
-  z-index: 25;
+  /* Above .new-ui-header (z-index 30), whose right edge sits exactly on the column boundary and
+     would otherwise cover the left half of this hit area (and line) along the header's height. */
+  z-index: 31;
   display: flex;
   align-items: stretch;
   justify-content: center;
@@ -5321,19 +5363,20 @@
   border-radius: 2px;
 }
 
+/* Fixed width: only the colour changes on hover/drag/focus. Animating width moved both edges by
+   half a pixel and, at fractional zoom, re-anti-aliased the line every frame. */
 [data-new-ui="true"] .new-ui-artifact-splitter-line {
   width: 2px;
   border-radius: 2px;
   background: var(--border-subtle);
   flex-shrink: 0;
-  transition: background 0.12s, width 0.12s;
+  transition: background 0.12s;
 }
 
 [data-new-ui="true"] .new-ui-artifact-splitter:hover .new-ui-artifact-splitter-line,
 [data-new-ui="true"] .new-ui-artifact-splitter[data-dragging="true"] .new-ui-artifact-splitter-line,
 [data-new-ui="true"] .new-ui-artifact-splitter:focus-visible .new-ui-artifact-splitter-line {
   background: var(--accent, #6366f1);
-  width: 3px;
 }
 
 /* Scheduled Tasks list/editor splitter — match the artifact divider's accessible
@@ -5384,48 +5427,42 @@
    would otherwise span the full shell including the artifact column.
 
    --nui-artifact-panel-w = --nui-panel-w − 16 (accounts for 8px left+right
-   margins on #artifactsTab).  Adding 16px back places the header's right edge
-   exactly at the grid column boundary so the 8px gap is unobscured. */
+   margins on #artifactsTab; derived in CSS on .new-ui-chat-shell).  Adding 16px
+   back places the header's right edge exactly at the grid column boundary. */
 [data-new-ui="true"] .new-ui-header {
   right: calc(var(--nui-artifact-panel-w, var(--nui-sb-clear)) + 16px) !important;
 }
 
-/* ─── 16b. Chat-column container queries ─────────────────────────────────────
-   The first grid child (chat column) carries overflow-hidden which already
-   clips content. We add container-type so @container rules can respond to the
-   chat column's own width, independent of the viewport.
+/* ─── 16b. Compact header / composer when the chat column is narrow ────────
+   These used to be @container nui-chat-col rules, but a container query only matches descendants
+   of the container (the chat column), and .new-ui-header / .new-ui-composer-dock are siblings of
+   it, so they never applied. ArtifactSplitterLayer now measures the chat column and sets
+   data-chat-col on the shell: "narrow" (<= 560px) or "tight" (<= 480px, implies narrow styles).
+   Only set while an artifact is open.
 
-   Container name: nui-chat-col. */
+   The first grid child keeps container-type so containment (and therefore the containing block of
+   its fixed-position descendants) is unchanged; nothing queries it any more. */
 [data-new-ui="true"] .flex.h-full.grid.grid-cols-2 > :first-child {
   container-type: inline-size;
   container-name: nui-chat-col;
 }
 
-/* ── Compact: <= 560px — hide assistant badge in header ─────────────────────
-   Target: the badge div inside .new-ui-header's left container.
-   The badge has title containing "assistant" — used as the CSS hook.
-   At 560px the title area already has enough room; the badge is the first
-   thing to sacrifice. */
-@container nui-chat-col (max-width: 560px) {
-  [data-new-ui="true"] .new-ui-header [title*="assistant"] {
-    display: none !important;
-  }
+/* ── Narrow: <= 560px — hide the assistant badge in the header ──────────────
+   The badge has a title containing "assistant" — used as the CSS hook; it is the first thing to
+   sacrifice. */
+[data-new-ui="true"][data-chat-col="narrow"] .new-ui-header [title*="assistant"],
+[data-new-ui="true"][data-chat-col="tight"] .new-ui-header [title*="assistant"] {
+  display: none !important;
 }
 
-/* ── Compact: <= 480px — share button compact; composer narrower ─────────────
-   At 480px (the minimum chat column width) the share button still has room,
-   but we reduce its padding to save space and reduce composer side padding
-   so the model selector doesn't overflow on very compact layouts. */
-@container nui-chat-col (max-width: 480px) {
-  /* Share button — compact padding */
-  [data-new-ui="true"] .new-ui-header > div:last-child button {
-    padding: 0 8px !important;
-  }
-  /* Reduce composer side padding */
-  [data-new-ui="true"] .new-ui-composer-dock {
-    padding-left: 12px !important;
-    padding-right: 12px !important;
-  }
+/* ── Tight: <= 480px — compact share button; narrower composer side padding ──
+   So the model selector doesn't overflow on very compact layouts. */
+[data-new-ui="true"][data-chat-col="tight"] .new-ui-header > div:last-child button {
+  padding: 0 8px !important;
+}
+[data-new-ui="true"][data-chat-col="tight"] .new-ui-composer-dock {
+  padding-left: 12px !important;
+  padding-right: 12px !important;
 }
 
 /* ─── 16c. Artifact inline card — compact type label and title ───────────────

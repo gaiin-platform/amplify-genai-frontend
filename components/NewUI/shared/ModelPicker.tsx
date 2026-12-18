@@ -1029,7 +1029,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
               ? 'Model Router active — Amplify selects the best model automatically. Change model'
               : `Model: ${modelName}${showEffort ? `, effort ${effortLabel}` : ''}. Change model`
         }
-        className="flex items-center gap-[6px] h-[30px] px-[8px] rounded-[8px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[--text-secondary]"
+        className="flex min-w-0 items-center gap-[6px] h-[30px] px-[8px] rounded-[8px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[--text-secondary]"
         style={{
           background: primaryOpen ? 'var(--bg-active)' : 'transparent',
           color: primaryOpen ? 'var(--text-primary)' : 'var(--text-secondary)',
@@ -1059,12 +1059,9 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
           />
         )}
         <span
-          className="text-[13.5px] font-[500] flex-shrink-0"
+          className="text-[13.5px] font-[500] min-w-0 truncate"
           style={{
             maxWidth: '18ch',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
             color: effectiveAutoRoute ? 'var(--accent)' : undefined,
           }}
         >

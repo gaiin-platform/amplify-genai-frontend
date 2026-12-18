@@ -596,6 +596,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
               ? {
                   ...a,
                   status: 'uploading' as const,
+                  stage: 'uploading' as const,
                   progress: Math.min(1, progress / 100),
                 }
               : a,
@@ -624,6 +625,22 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
       setUIAttachments((prev) =>
         prev.map((a) =>
           a.id === doc.id ? { ...a, status: 'ready' as const, progress: 1 } : a,
+        ),
+      );
+    },
+    [],
+  );
+
+  // The PUT finished; the backend is processing the file. Still not sendable: only
+  // onUploadProgress(100) marks a card ready.
+  const handleDocUploadStage = useCallback(
+    (doc: AttachedDocument, stage: 'processing') => {
+      if (cancelledUploadsRef.current.has(doc.id)) return;
+      setUIAttachments((prev) =>
+        prev.map((a) =>
+          a.id === doc.id && a.status === 'uploading'
+            ? { ...a, stage, progress: undefined }
+            : a,
         ),
       );
     },
@@ -1154,6 +1171,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
           [], // tags
           undefined, // onSensitivityBlock (falls back to alert)
           handleUploadFailed,
+          handleDocUploadStage,
         );
       } catch {
         // silently ignore — user sees no card but the file isn't lost
@@ -1165,6 +1183,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
       handleDocSetMetadata,
       handleDocSetAbortController,
       handleDocUploadProgress,
+      handleDocUploadStage,
       featureFlags.uploadDocuments,
     ],
   );
@@ -1433,7 +1452,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
             }}
           >
             {/* Left: attach + chips */}
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-[30px] items-center gap-2">
               <AttachMenu
                 savedContext={messageIsStreaming ? undefined : savedContext}
                 isNewChat={false}
@@ -1480,7 +1499,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
             </div>
 
             {/* Right: send/stop + model picker at the composer edge */}
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex min-w-0 shrink items-center gap-2">
               <ModelPicker
                 selectedModelId={selectedModelId}
                 selectedEffort={selectedEffort}
@@ -1492,7 +1511,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
               />
 
               {(messageIsStreaming || canSend) && (
-                <div className="relative h-[32px] w-[32px]">
+                <div className="relative h-[32px] w-[32px] shrink-0">
                   {/* Stop — when streaming */}
                   <button
                     type="button"

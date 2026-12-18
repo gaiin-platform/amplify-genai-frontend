@@ -1844,9 +1844,9 @@ const ConversationViewShellInner: React.FC<ConversationViewShellProps> = ({
 
       {/* Artifact panel header overlay — injects a sticky header into #artifactsTab
           with title/version dropdown, download button, expand, and close.
-          Also tracks the panel width and writes --nui-artifact-panel-w onto this
-          shell div so the composer and jump button constrain to the chat column. */}
-      <ArtifactPanelLayer shellRef={shellRef} />
+          The composer and jump-button insets are derived in CSS from --nui-panel-w
+          (owned by ArtifactSplitterLayer), so they stay in the chat column. */}
+      <ArtifactPanelLayer />
 
       {/* Resizable vertical divider between the chat and artifact columns.
           Dragging sets --nui-split-left on the shell; conversation-view.css

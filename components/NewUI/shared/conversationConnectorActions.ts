@@ -5,7 +5,6 @@ import { getManualBindingErrors } from './opParamValidation';
 
 /** Conversation.data key for the New UI's active connector selection. */
 export const CONVERSATION_CONNECTOR_ACTIONS_KEY = 'nuiConnectorActions';
-export const NEW_CHAT_ACTIONS_KEY = 'amplify_open_new_chat_actions';
 
 /**
  * Read the active New UI connector selection stored on one conversation.

@@ -67,21 +67,20 @@ import {
 } from '@/components/NewUI/home/ThanksgivingHero';
 import { releaseLeafGust } from '@/components/NewUI/home/leafGust';
 import { SeasonalControls } from '@/components/NewUI/home/SeasonalControls';
-import { CHRISTMAS_CONTROLS, HALLOWEEN_CONTROLS, THANKSGIVING_CONTROLS } from '@/components/NewUI/home/seasonalControlsConfig';
+import { HALLOWEEN_CONTROLS, THANKSGIVING_CONTROLS, HOLIDAYS_CONTROLS } from '@/components/NewUI/home/seasonalControlsConfig';
 import {
   getThanksgivingPartEnabled,
   USER_THANKSGIVING_EFFECTS_CHANGED_EVENT,
 } from '@/components/NewUI/shared/userThanksgivingEffects';
 import {
-  ChristmasBackdrop,
-  ChristmasGreeting,
-  CHRISTMAS_PLACEHOLDER,
-} from '@/components/NewUI/home/ChristmasHero';
-import { releaseSnowball } from '@/components/NewUI/home/snowball';
+  HolidaysBackdrop,
+  HolidaysGreeting,
+} from '@/components/NewUI/home/HolidaysHero';
+import { releaseSnowflakeFlurry } from '@/components/NewUI/home/snowflakeFlurry';
 import {
-  getChristmasPartEnabled,
-  USER_CHRISTMAS_EFFECTS_CHANGED_EVENT,
-} from '@/components/NewUI/shared/userChristmasEffects';
+  getHolidayPartEnabled,
+  USER_HOLIDAY_EFFECTS_CHANGED_EVENT,
+} from '@/components/NewUI/shared/userHolidayEffects';
 import {
   UIAttachment,
   createUIAttachmentFromDoc,
@@ -101,7 +100,7 @@ import { isRealAssistant } from '@/components/NewUI/shared/useConversationAssist
 import { getUserDefaultModelId, USER_DEFAULT_MODEL_CHANGED_EVENT } from '@/components/NewUI/shared/userDefaultModel';
 import { getUserDefaultEffort, USER_DEFAULT_EFFORT_CHANGED_EVENT } from '@/components/NewUI/shared/userDefaultEffort';
 import { maxTokensForRequest } from '@/components/NewUI/shared/outputTokenBudget';
-import { CONVERSATION_CONNECTOR_ACTIONS_KEY, NEW_CHAT_ACTIONS_KEY } from '@/components/NewUI/shared/conversationConnectorActions';
+import { CONVERSATION_CONNECTOR_ACTIONS_KEY } from '@/components/NewUI/shared/conversationConnectorActions';
 import { getConversationChatTools, toggleManualChatTool, withConversationChatTools, type ManualChatTool } from '@/components/NewUI/shared/conversationChatTools';
 import { useChatActionSendGate } from '@/components/NewUI/shared/useChatActionSendGate';
 import { useSavedChatContext } from '@/components/NewUI/shared/useSavedChatContext';
@@ -178,22 +177,22 @@ export const NewHome: React.FC = () => {
     window.addEventListener(USER_THANKSGIVING_EFFECTS_CHANGED_EVENT, sync);
     return () => window.removeEventListener(USER_THANKSGIVING_EFFECTS_CHANGED_EVENT, sync);
   }, [thanksgivingFlag]);
-  // Christmas — same pattern, gated by the `christmas` feature flag.
-  const christmasFlag = activeSeasonalTheme(stableFlags) === 'christmas';
-  const [isChristmas, setIsChristmas] = useState(false);
-  const [snowballOn, setSnowballOn] = useState(false);
+  // Winter holidays — same pattern, gated by the `holidays` feature flag.
+  const holidaysFlag = activeSeasonalTheme(stableFlags) === 'holidays';
+  const [isHolidays, setIsHolidays] = useState(false);
+  const [snowflakesOn, setSnowflakesOn] = useState(false);
   useEffect(() => {
     const sync = () => {
-      setIsChristmas(christmasFlag && getChristmasPartEnabled('theme'));
-      setSnowballOn(getChristmasPartEnabled('snow'));
+      setIsHolidays(holidaysFlag && getHolidayPartEnabled('theme'));
+      setSnowflakesOn(getHolidayPartEnabled('snow'));
     };
     sync();
-    window.addEventListener(USER_CHRISTMAS_EFFECTS_CHANGED_EVENT, sync);
-    return () => window.removeEventListener(USER_CHRISTMAS_EFFECTS_CHANGED_EVENT, sync);
-  }, [christmasFlag]);
+    window.addEventListener(USER_HOLIDAY_EFFECTS_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(USER_HOLIDAY_EFFECTS_CHANGED_EVENT, sync);
+  }, [holidaysFlag]);
   // Themes with their own greeting centre it in the pane (balanced top/bottom spacers) instead of
   // using the default fixed 26vh offset, which parks the group in the upper third.
-  const centerGreeting = isThanksgiving || isChristmas;
+  const centerGreeting = isThanksgiving || isHolidays;
   const [hasContent, setHasContent] = useState(false);
 
   useEffect(() => {
@@ -410,9 +409,16 @@ export const NewHome: React.FC = () => {
     setUIAttachments((prev) =>
       prev.map((a) =>
         a.id === doc.id
-          ? { ...a, progress: fraction, status: fraction >= 1 ? 'ready' : 'uploading' }
+          ? { ...a, progress: fraction, status: fraction >= 1 ? 'ready' : 'uploading', stage: 'uploading' as const }
           : a,
       ),
+    );
+  }, []);
+
+  // The PUT finished; the backend is processing the file. Readiness still comes from progress 100.
+  const handleUploadStage = useCallback((doc: AttachedDocument, stage: 'processing') => {
+    setUIAttachments((prev) =>
+      prev.map((a) => (a.id === doc.id && a.status === 'uploading' ? { ...a, stage, progress: undefined } : a)),
     );
   }, []);
 
@@ -593,9 +599,9 @@ export const NewHome: React.FC = () => {
     handleFile(
       file, wrappedAdd, handleUploadProgress, handleSetKey, handleSetMetadata,
       () => {}, featureFlags.uploadDocuments ?? false, undefined, false, {}, [],
-      undefined, handleUploadFailed,
+      undefined, handleUploadFailed, handleUploadStage,
     );
-  }, [addDocument, handleUploadProgress, handleSetKey, handleSetMetadata, handleUploadFailed, featureFlags.uploadDocuments]);
+  }, [addDocument, handleUploadProgress, handleSetKey, handleSetMetadata, handleUploadFailed, handleUploadStage, featureFlags.uploadDocuments]);
 
   /** Retry a failed upload: drop the failed card and re-submit the original file. */
   const handleRetryAttachment = (id: string) => {
@@ -663,12 +669,6 @@ export const NewHome: React.FC = () => {
   const [selectedActions, setSelectedActions] = useState<SelectedAction[]>([]);
   const savedContext = useSavedChatContext(page === 'chat' ? selectedConversation : null, handleUpdateSelectedConversation);
   const [actionsDialog, setActionsDialog] = useState<'browse' | 'configure' | null>(null);
-  useEffect(() => {
-    if (page === 'chat' && sessionStorage.getItem(NEW_CHAT_ACTIONS_KEY)) {
-      sessionStorage.removeItem(NEW_CHAT_ACTIONS_KEY);
-      setActionsDialog('browse');
-    }
-  }, [page, selectedConversation?.id]);
   const [draftChatTools, setDraftChatTools] = useState<ManualChatTool[]>([]);
   const draftConversation = page === 'chat' ? selectedConversation : null;
   const selectedChatTools = draftConversation ? getConversationChatTools(draftConversation) : draftChatTools;
@@ -730,8 +730,8 @@ export const NewHome: React.FC = () => {
     if (isHalloween && batSwarmOn) releaseBatSwarm();
     // Thanksgiving: a gust of leaves (and a hurrying turkey) sweeps over the same transition.
     if (isThanksgiving && leafGustOn) releaseLeafGust();
-    // Christmas: a snowball is thrown at the screen and slides down it over the same transition.
-    if (isChristmas && snowballOn) releaseSnowball();
+    // Winter holidays: a flurry of snowflakes drifts across the screen over the same transition.
+    if (isHolidays && snowflakesOn) releaseSnowflakeFlurry();
     const pastedAttachments = readyAttachments.filter((a) => a.kind === 'paste');
     const pastedMessage = buildPastedTextMessage(trimmed, pastedAttachments);
     // Docs whose S3 upload finished (doc.key set by handleFile's onSetKey).
@@ -1015,7 +1015,7 @@ export const NewHome: React.FC = () => {
       // space left under the announcement banner). If the composer ever can't fit
       // even after shrinking, the pane scrolls rather than clipping the toolbar.
       ref={paneRef}
-      className={`relative flex-1 min-h-0 flex flex-col items-center justify-start bg-[--bg-app] overflow-x-hidden overflow-y-auto${isHalloween ? ' hw-active' : ''}${isThanksgiving ? ' tg-active' : ''}${isChristmas ? ' xm-active' : ''}`}
+      className={`relative flex-1 min-h-0 flex flex-col items-center justify-start bg-[--bg-app] overflow-x-hidden overflow-y-auto${isHalloween ? ' hw-active' : ''}${isThanksgiving ? ' tg-active' : ''}${isHolidays ? ' hd-active' : ''}`}
       style={{ fontFamily: 'Inter, sans-serif' }}
       {...dropHandlers}
     >
@@ -1025,9 +1025,9 @@ export const NewHome: React.FC = () => {
       {isThanksgiving && <ThanksgivingBackdrop />}
       {/* Visible opt-out — stays while the flag is on, even after the theme is turned off */}
       {thanksgivingFlag && <SeasonalControls config={THANKSGIVING_CONTROLS} />}
-      {isChristmas && <ChristmasBackdrop />}
+      {isHolidays && <HolidaysBackdrop />}
       {/* Visible opt-out — stays while the flag is on, even after the theme is turned off */}
-      {christmasFlag && <SeasonalControls config={CHRISTMAS_CONTROLS} />}
+      {holidaysFlag && <SeasonalControls config={HOLIDAYS_CONTROLS} />}
       {/* Drop anywhere on the landing pane → attaches to the composer */}
       {isFileDragOver && (
         <FileDropOverlay
@@ -1057,7 +1057,7 @@ export const NewHome: React.FC = () => {
           // subtitle), so a fixed 26vh offset pushes the group toward the bottom edge.
           // Instead share the leftover space above/below it (see the bottom spacer),
           // keeping the same slight lift above true centre. Still shrinks first.
-          // Christmas uses the same centring so its group isn't stranded in the upper third.
+          // Winter holidays use the same centring so its group isn't stranded in the upper third.
           flex: centerGreeting ? '1 1000 0px' : `0 1000 max(72px, 26vh)`,
           minHeight: PANE_EDGE_MARGIN,
         }}
@@ -1083,8 +1083,8 @@ export const NewHome: React.FC = () => {
                 <HalloweenGreeting />
               ) : isThanksgiving ? (
                 <ThanksgivingGreeting />
-              ) : isChristmas ? (
-                <ChristmasGreeting />
+              ) : isHolidays ? (
+                <HolidaysGreeting />
               ) : (
                 <div className="flex items-center gap-3 mb-8 justify-center">
                   <AmplifyLogo size={40} radius={6} />
@@ -1157,7 +1157,7 @@ export const NewHome: React.FC = () => {
               // Pasted files often arrive with no name or a wrong/empty type.
               void normalizePastedFile(file).then(addFileToRail);
             }}
-            placeholder={isHalloween ? HALLOWEEN_PLACEHOLDER : isThanksgiving ? THANKSGIVING_PLACEHOLDER : isChristmas ? CHRISTMAS_PLACEHOLDER : 'Ask anything…'}
+            placeholder={isHalloween ? HALLOWEEN_PLACEHOLDER : isThanksgiving ? THANKSGIVING_PLACEHOLDER : 'Ask anything…'}
             // No fixed cap: the editor grows with its content and is limited only
             // by the space left in the pane (card shrinks → this scrolls). With
             // attachments present keep up to ~3 lines of usable editing room —
@@ -1261,7 +1261,7 @@ export const NewHome: React.FC = () => {
         </div>
       </div>
 
-      {/* Bottom spacer — Thanksgiving and Christmas; pairs with the top spacer to centre the group. */}
+      {/* Bottom spacer — Thanksgiving and winter holidays; pairs with the top spacer to centre the group. */}
       {centerGreeting && <div aria-hidden="true" style={{ flex: '1.3 0 0px' }} />}
 
       {/* Attachment preview overlay */}

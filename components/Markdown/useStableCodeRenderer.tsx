@@ -5,7 +5,7 @@ import { CodeBlock } from '@/components/Markdown/CodeBlock';
 type MarkdownComponents = NonNullable<Options['components']>;
 type CodeRenderer = (props: any) => React.ReactNode;
 
-// Gives everything that is not a plain code block a new key on each render.
+// Gives everything that is neither a plain code block nor explicitly keyed a new key on each render.
 let remountCounter = 0;
 
 /**
@@ -24,9 +24,14 @@ let remountCounter = 0;
  * - When the renderer returns a plain <CodeBlock>, the block stays mounted: an unchanged
  *   block is skipped by CodeBlock's memo, and the block being written just updates. An
  *   inline <code> element stays mounted too; it has no state to lose.
- * - Anything else it returns (Mermaid, Vega, artifact and agent blocks, the streaming
- *   cursor) gets a new key on each render, so it is remounted every time. That is how an
- *   inline renderer behaves without this hook, and those blocks are left that way.
+ * - An element the renderer gives an explicit `key` stays mounted for as long as that key is
+ *   unchanged: the renderer is saying "this block owns its state, update it, don't recreate it".
+ *   Use it for blocks with an animation or effects that must survive per-token re-renders (the
+ *   inline artifact card; see ChatContentBlock). Such a block must handle prop changes itself
+ *   (e.g. `ready` flipping from false to true) instead of relying on a fresh mount.
+ * - Anything else it returns (Mermaid, Vega, agent blocks, the streaming cursor) gets a new key on
+ *   each render, so it is remounted every time. That is how an inline renderer behaves without
+ *   this hook, and those blocks are left that way.
  *
  * The inline renderer is called as a plain function, so it must not use hooks.
  */
@@ -37,7 +42,10 @@ export function useStableCodeRenderer() {
   if (!stableRenderer.current) {
     stableRenderer.current = function StableCode(props: any) {
       const rendered = latestRenderer.current ? latestRenderer.current(props) : null;
-      if (isValidElement(rendered) && (rendered.type === CodeBlock || rendered.type === 'code')) return rendered;
+      if (isValidElement(rendered)) {
+        if (rendered.type === CodeBlock || rendered.type === 'code') return rendered;
+        if (rendered.key !== null) return rendered;
+      }
       return <React.Fragment key={++remountCounter}>{rendered}</React.Fragment>;
     };
   }

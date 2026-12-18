@@ -7,6 +7,7 @@ import { Model } from "@/types/model";
 import { Account } from "@/types/accounts";
 import cloneDeep from "lodash/cloneDeep";
 import { lzwCompress, lzwUncompress } from "./lzwCompression";
+import { buildAgentHistory } from "./agentHistory";
 
  
 // Maximum time to poll for agent updates before giving up (5 minutes).
@@ -131,8 +132,14 @@ const boundedAgentLog = (result: any) => {
     ];
 };
 
+/**
+ * `conversationMessages` are the messages BEFORE the current user prompt. A bounded, text-only slice
+ * of them is placed between the (index 0) data-sources stub / files message and the work-log message,
+ * so follow-ups that refer to earlier turns can be answered. Omit it for no history.
+ */
 export const agentMessages = (agentResult: any, userPrompt: string, msgData: any, dataSources?: any[], conversationMessages?: Message[])  => {
     const msgs: any[] = [];
+    const history = buildAgentHistory(conversationMessages);
     const workLog = boundedAgentLog(agentResult.data.result);
 
     // FIRST MESSAGE AT INDEX 0: Collect ALL data sources from conversation in ONE message
@@ -182,6 +189,8 @@ export const agentMessages = (agentResult: any, userPrompt: string, msgData: any
         });
     }
 
+    msgs.push(...history);
+
     msgs.push({
         role: "user",
         data: {...msgData},
@@ -190,7 +199,7 @@ export const agentMessages = (agentResult: any, userPrompt: string, msgData: any
             `\n\nAn assistant has attempted to help with this request. Here is the log of their work:\n---------------------\n${JSON.stringify(workLog)}` +
             `\n\n---------------------` +
             `\n\n**CRITICAL INSTRUCTIONS - READ CAREFULLY:**\n` +
-            `1. ONLY use information from: (a) The assistant's work log above, (b) Reference documents provided to you in this conversation.\n` +
+            `1. ONLY use information from: (a) The assistant's work log above, (b) Reference documents provided to you in this conversation${history.length > 0 ? ", (c) The earlier messages of this conversation, to resolve references such as \"that\", \"again\" or \"earlier\"" : ""}.\n` +
             `2. If reference documents are provided, they contain the ACTUAL content you need. Read and use them.\n` +
             `3. NEVER say things like "I don't have access", "I need you to provide", or "I cannot see the document". If documents were provided, you CAN see them.\n` +
             `4. NEVER make up or assume information not in the assistant's log or reference documents.\n` +
@@ -280,10 +289,15 @@ export const handleAgentRunResult = async (agentResult: any, selectedConversatio
     console.log("Current message data sources (attached):", currentMessageDataSources);
     console.log("Older messages data sources (RAG):", olderMessagesDataSources);
 
+    // Messages before the current prompt (excludes the prompt and the empty assistant placeholder).
+    const promptIndex = selectedConversation.messages.lastIndexOf(userPromptMsg);
+    const earlierMessages = promptIndex > 0 ? selectedConversation.messages.slice(0, promptIndex) : [];
+    const hasHistory = buildAgentHistory(earlierMessages).length > 0;
+
     const chatBody: any = {
         model: model,
-        messages: agentMessages(agentResult, userPrompt, msgData, olderMessagesDataSources, selectedConversation.messages),
-        prompt: "You are an AI assistant responding to a user's question. You have been provided with: (1) an assistant's work log, and (2) reference documents via RAG retrieval. CRITICAL RULES: Only use information from these sources. If reference documents are provided in the conversation, you HAVE access to their content - use it. Never claim you lack access to provided information. Never make up information. If the provided sources don't contain the answer, explicitly state that. Always ground your response in the actual content provided to you.",
+        messages: agentMessages(agentResult, userPrompt, msgData, olderMessagesDataSources, earlierMessages),
+        prompt: "You are an AI assistant responding to a user's question. You have been provided with: (1) an assistant's work log, " + (hasHistory ? "(2) reference documents via RAG retrieval, and (3) the earlier messages of this conversation" : "and (2) reference documents via RAG retrieval") + ". CRITICAL RULES: Only use information from these sources. If reference documents are provided in the conversation, you HAVE access to their content - use it. Never claim you lack access to provided information. Never make up information. If the provided sources don't contain the answer, explicitly state that. Always ground your response in the actual content provided to you.",
         temperature: 0.5,
         maxTokens: 4000,
         ragOnly: true,

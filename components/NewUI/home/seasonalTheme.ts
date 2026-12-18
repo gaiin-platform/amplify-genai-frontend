@@ -6,23 +6,23 @@
  *
  * Only one theme ever renders at a time. If an admin leaves an earlier holiday's
  * flag on and turns on the next one, the theme whose month it currently is wins
- * (October → Halloween, November → Thanksgiving, December → Christmas). Outside
+ * (October → Halloween, November → Thanksgiving, December → winter holidays). Outside
  * every enabled theme's month, the earliest holiday in the calendar wins
- * (Halloween, then Thanksgiving, then Christmas).
+ * (Halloween, then Thanksgiving, then holidays).
  */
 
-export type SeasonalTheme = 'halloween' | 'thanksgiving' | 'christmas' | null;
+export type SeasonalTheme = 'halloween' | 'thanksgiving' | 'holidays' | null;
 
 type Holiday = Exclude<SeasonalTheme, null>;
 
 /** Calendar order — also the fallback precedence when no enabled theme is in its month. */
-const HOLIDAYS: readonly Holiday[] = ['halloween', 'thanksgiving', 'christmas'];
+const HOLIDAYS: readonly Holiday[] = ['halloween', 'thanksgiving', 'holidays'];
 
 /** The month (Date#getMonth, 0-based) each theme is "in season". */
 const SEASON_MONTH: Record<Holiday, number> = {
   halloween: 9,
   thanksgiving: 10,
-  christmas: 11,
+  holidays: 11,
 };
 
 export function activeSeasonalTheme(

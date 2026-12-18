@@ -7,6 +7,34 @@ export type AutoArtifactChunkResult = {
   buffer: string;
 };
 
+// The backend's internal "artifact is complete" marker (ArtifactModeAssistant.js). It should never reach
+// the client; if it does, remark-gfm would render it as ~strikethrough~ in chat. This is a defensive net.
+const END_MARKER = '~END_A~';
+// A trailing fragment of the marker is only treated as one from this length on, so a legitimate "~"
+// or "~5" at the end of a section is kept.
+const MIN_DANGLING_LENGTH = 4;
+
+// A marker that is certainly complete: with its closing "~", or without it but followed by other text.
+// A bare "~END_A" at the very end is not matched, since its closing "~" may still arrive.
+const COMPLETE_END_MARKER = /~END_A(?:~|(?=[^~]))/g;
+
+/**
+ * Remove the completion marker from text. The closing "~" is optional because a model can omit it.
+ * With `dangling`, also remove a partial marker (like "~END_") left at the very end.
+ */
+export function stripArtifactEndMarker(text: string, dangling = false): string {
+  let result = text.replace(/~END_A~?/g, '');
+  if (dangling) {
+    for (let length = END_MARKER.length - 1; length >= MIN_DANGLING_LENGTH; length -= 1) {
+      if (result.endsWith(END_MARKER.slice(0, length))) {
+        result = result.slice(0, result.length - length);
+        break;
+      }
+    }
+  }
+  return result;
+}
+
 /** Route streamed text to artifact content or assistant commentary. */
 export function appendAutoArtifactChunk(
   buffer: string,
@@ -22,10 +50,13 @@ export function appendAutoArtifactChunk(
   const end = '</>';
 
   while (pending.length > 0) {
+    pending = pending.replace(COMPLETE_END_MARKER, '');
+    if (pending.length === 0) break;
     const marker = inAssistant ? end : start;
     const markerIndex = pending.indexOf(marker);
     if (markerIndex >= 0) {
-      const section = pending.slice(0, markerIndex);
+      // The section is over, so a partial completion marker at its end can no longer be completed.
+      const section = stripArtifactEndMarker(pending.slice(0, markerIndex), true);
       if (inAssistant) assistantText += section;
       else artifactText += section;
       pending = pending.slice(markerIndex + marker.length);
@@ -34,13 +65,15 @@ export function appendAutoArtifactChunk(
     }
 
     if (done) {
-      if (inAssistant) assistantText += pending;
-      else artifactText += pending;
+      const rest = stripArtifactEndMarker(pending, true);
+      if (inAssistant) assistantText += rest;
+      else artifactText += rest;
       pending = '';
       break;
     }
 
-    const retained = markerPrefixLength(pending, marker);
+    // Keep back a tail that may still become a section marker or the completion marker.
+    const retained = Math.max(markerPrefixLength(pending, marker), markerPrefixLength(pending, END_MARKER));
     const safeLength = pending.length - retained;
     const safe = pending.slice(0, safeLength);
     if (inAssistant) assistantText += safe;

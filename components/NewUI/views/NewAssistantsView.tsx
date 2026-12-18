@@ -49,6 +49,7 @@ import { deleteAssistant, deleteLayeredAssistant, saveLayeredAssistant } from '@
 import { buildPromptWithInstruction } from '@/components/NewUI/shared/customInstructions';
 import { NEW_UI_SETTINGS_EVENT } from '@/components/NewUI/shared/newUISettingsEvents';
 import { writeAmplifyHelperPrefill } from '@/components/NewUI/shared/amplifyHelperPrefill';
+import { ImportButton } from '@/components/NewUI/shared/ImportButton';
 import { DEFAULT_SYSTEM_PROMPT } from '@/utils/app/const';
 import { useSession } from 'next-auth/react';
 import { getUserIdentifier } from '@/utils/app/data';
@@ -1495,27 +1496,12 @@ const SharedWithMeTab: React.FC<{ onImported?: () => void }> = ({ onImported }) 
                                         View prompt
                                     </button>
                                     {/* Import button */}
-                                    <button
-                                        onClick={() => !isImporting && handleImportPendingShare(csi)}
+                                    <ImportButton
+                                        label={`Import assistant from ${resolveSharedBy(csi.item.sharedBy)}`}
+                                        loading={isImporting}
                                         disabled={!!importingKey}
-                                        aria-label={`Import assistant from ${resolveSharedBy(csi.item.sharedBy)}`}
-                                        className="flex-shrink-0 flex items-center gap-1.5 h-[28px] px-3 rounded-[6px] text-[12px] font-medium transition-colors"
-                                        style={{
-                                            background: isImporting ? 'var(--bg-active)' : 'var(--accent)',
-                                            color: isImporting ? 'var(--text-muted)' : 'var(--accent-fg)',
-                                            cursor: importingKey ? 'default' : 'pointer',
-                                            opacity: importingKey && !isImporting ? 0.5 : 1,
-                                        }}
-                                    >
-                                        {isImporting ? (
-                                            <IconLoader2
-                                                size={12}
-                                                className="motion-safe:animate-spin motion-reduce:animate-none"
-                                            />
-                                        ) : (
-                                            'Import →'
-                                        )}
-                                    </button>
+                                        onClick={() => handleImportPendingShare(csi)}
+                                    />
                                 </div>
                             );
                         })}
