@@ -1,4 +1,4 @@
-import React, { useState, useEffect, FC } from 'react';
+import React, { useState, useEffect, useRef, FC } from 'react';
 import {
     IconCode,
     IconTags,
@@ -15,6 +15,8 @@ import {
     DEFAULT_SKILL_TEMPLATE,
     SKILL_CATEGORIES
 } from '@/types/skill';
+import { SkillPreview } from './SkillPreview';
+import { frontmatterChanges } from './skillFrontmatter';
 import { parseSkillFrontmatter } from '@/services/skillsService';
 
 interface SkillEditorProps {
@@ -31,27 +33,35 @@ export const SkillEditor: FC<SkillEditorProps> = ({
     isLoading = false
 }) => {
     const [content, setContent] = useState(skill?.content || DEFAULT_SKILL_TEMPLATE);
-    const [name, setName] = useState(skill?.name || '');
-    const [description, setDescription] = useState(skill?.description || '');
-    const [tags, setTags] = useState<string[]>(skill?.tags || []);
-    const [triggerPhrases, setTriggerPhrases] = useState<string[]>(skill?.triggerPhrases || []);
-    const [priority, setPriority] = useState(skill?.priority || 5);
-    const [category, setCategory] = useState(skill?.category || 'general');
+    // A new skill starts from the template's frontmatter; an existing skill keeps its saved fields.
+    const [initialFrontmatter] = useState(() => parseSkillFrontmatter(content));
+    const seed = skill ? {} : initialFrontmatter;
+    const [name, setName] = useState(skill?.name || seed.name || '');
+    const [description, setDescription] = useState(skill?.description || seed.description || '');
+    const [tags, setTags] = useState<string[]>(skill?.tags || seed.tags || []);
+    const [triggerPhrases, setTriggerPhrases] = useState<string[]>(skill?.triggerPhrases || seed.triggerPhrases || []);
+    const [priority, setPriority] = useState(skill?.priority || seed.priority || 5);
+    const [category, setCategory] = useState(skill?.category || seed.category || 'general');
     const [isPublic, setIsPublic] = useState(skill?.isPublic || false);
     const [showPreview, setShowPreview] = useState(false);
     const [tagInput, setTagInput] = useState('');
     const [triggerInput, setTriggerInput] = useState('');
 
-    // Parse frontmatter when content changes
+    // Follow edits made to the frontmatter text. This runs on content changes only, and applies only
+    // the keys whose frontmatter value changed, so choosing a Category/Priority in the form or clearing a
+    // field is not undone by later edits elsewhere.
+    const lastFrontmatter = useRef(initialFrontmatter);
     useEffect(() => {
         const parsed = parseSkillFrontmatter(content);
-        if (parsed.name && !name) setName(parsed.name);
-        if (parsed.description && !description) setDescription(parsed.description);
-        if (parsed.tags?.length && !tags.length) setTags(parsed.tags);
-        if (parsed.triggerPhrases?.length && !triggerPhrases.length) setTriggerPhrases(parsed.triggerPhrases);
-        if (parsed.priority) setPriority(parsed.priority);
-        if (parsed.category) setCategory(parsed.category);
-    }, [content, description, name, tags.length, triggerPhrases.length]);
+        const changes = frontmatterChanges(lastFrontmatter.current, parsed);
+        lastFrontmatter.current = parsed;
+        if (changes.name !== undefined) setName(changes.name);
+        if (changes.description !== undefined) setDescription(changes.description);
+        if (changes.tags !== undefined) setTags(changes.tags);
+        if (changes.triggerPhrases !== undefined) setTriggerPhrases(changes.triggerPhrases);
+        if (changes.priority !== undefined) setPriority(changes.priority);
+        if (changes.category !== undefined) setCategory(changes.category);
+    }, [content]);
 
     const handleSave = () => {
         const skillData: CreateSkillData | UpdateSkillData = {
@@ -292,11 +302,7 @@ export const SkillEditor: FC<SkillEditorProps> = ({
                             <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                                 Preview
                             </label>
-                            <div className="prose dark:prose-invert max-w-none text-sm">
-                                <pre className="whitespace-pre-wrap bg-white dark:bg-[#40414f] p-3 rounded overflow-auto">
-                                    {content}
-                                </pre>
-                            </div>
+                            <SkillPreview content={content} />
                         </div>
                     )}
                 </div>
