@@ -3,13 +3,18 @@
  * and the artifact panel column.
  *
  * Layout model (post-rewrite):
- *   The CSS grid is `minmax(480px, 1fr)  var(--nui-panel-w, 50%)`.
+ *   The CSS grid is `minmax(min(480px, 55%), 1fr)  var(--nui-panel-w, 50%)`.
  *   The RIGHT column (panel) has an explicit width; the LEFT column (chat)
  *   fills the remainder. This guarantees the panel is always anchored to the
  *   right edge and the chat column never collapses below its minimum.
+ *   The floors (480px chat / 400px panel) are capped at 55% / 45% of the shell, so they always
+ *   fit. Below OVERLAY_BREAKPOINT shell width there is no second column at all: the panel is a
+ *   full-screen overlay (`data-artifact-overlay` on the shell) and this splitter is hidden.
  *
- * CSS variable written on the shell element (the only one):
- *   --nui-panel-w       right-column width, whole device pixels, e.g. "640px"
+ * Written on the shell element:
+ *   --nui-panel-w       right-column width, whole device pixels, e.g. "640px" (not set in overlay mode)
+ *   data-artifact-overlay   "true" when the shell is too narrow for two columns
+ *   data-chat-col           "narrow" | "tight" when the chat column is <= 560 / 480px (compact CSS)
  * The header / composer / jump-button insets are derived from it in CSS
  * (`--nui-artifact-panel-w` on .new-ui-chat-shell), so there is a single source of truth.
  *
@@ -19,8 +24,9 @@
  *   3. Drag via Pointer Capture API (no global event listeners).
  *      Drag-right = narrower panel (less `--nui-panel-w`).
  *      Drag-left  = wider panel   (more `--nui-panel-w`).
- *   4. Clamp: panel ≥ MIN_PANEL_WIDTH, chat ≥ MIN_CHAT_WIDTH.
- *   5. ResizeObserver on the shell: re-clamp on window resize using stored ratio.
+ *   4. Clamp: panel ≥ panel floor, chat ≥ chat floor (see getSplitFloors).
+ *   5. ResizeObserver on the shell: re-clamp on window resize using the PREFERRED ratio. Clamping
+ *      never overwrites the preference, so zooming in and back out restores the user's split.
  *   6. Double-click: reset to 50/50, store ratio 0.5.
  *   7. Keyboard: Tab-focusable, Left/Right arrows ± KEYBOARD_STEP_PX.
  *   8. Set data-resizing="true" on shell during drag so CSS disables iframes.
@@ -35,19 +41,27 @@ import React, {
   useState,
 } from 'react';
 
-import { snapToDevicePixel } from './artifactPanelWidth';
+import {
+  clampPanelWidth,
+  getChatColumnSize,
+  getSplitFloors,
+  shouldOverlayPanel,
+  snapToDevicePixel,
+} from './artifactPanelWidth';
 
 // ── Constants ────────────────────────────────────────────────────────────────
-/** Minimum width of the left (chat) column in pixels. */
-const MIN_CHAT_WIDTH = 480;
-/** Minimum width of the right (artifact panel) column in pixels. */
-const MIN_PANEL_WIDTH = 400;
 /** localStorage key for the persisted panel ratio (0.0–1.0). */
 const STORAGE_KEY = 'nui-artifact-panel-ratio';
 /** Default panel ratio when no stored value exists. */
 const DEFAULT_RATIO = 0.5;
 /** Arrow-key step size in pixels. */
 const KEYBOARD_STEP_PX = 24;
+
+const setChatColumnSize = (shell: HTMLElement, chatWidth: number) => {
+  const size = getChatColumnSize(chatWidth);
+  if (size) shell.setAttribute('data-chat-col', size);
+  else shell.removeAttribute('data-chat-col');
+};
 
 interface Props {
   shellRef: MutableRefObject<HTMLDivElement | null>;
@@ -57,8 +71,10 @@ export const ArtifactSplitterLayer: React.FC<Props> = ({ shellRef }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isOverlay, setIsOverlay] = useState(false);
 
-  // Tracks the current ratio without causing re-renders on every frame.
+  // The user's PREFERRED panel ratio (stored value, or what they last dragged / keyed / reset to).
+  // Only user actions write it; clamping to a narrow shell must not (see applySplit).
   const panelRatioRef = useRef(DEFAULT_RATIO);
 
   // Whether a drag is in progress. A ref (not just `isDragging` state) so the teardown paths
@@ -72,23 +88,45 @@ export const ArtifactSplitterLayer: React.FC<Props> = ({ shellRef }) => {
   // ── Helpers ───────────────────────────────────────────────────────────────
 
   /**
-   * Clamp panelPx to [MIN_PANEL_WIDTH, totalWidth − MIN_CHAT_WIDTH], snap it to whole
-   * device pixels and write --nui-panel-w onto the shell synchronously.
+   * Clamp panelPx to the split floors, snap it to whole device pixels and write --nui-panel-w
+   * onto the shell synchronously. With `remember`, also record the result as the user's preferred
+   * ratio; a clamp forced by a narrow shell (resize / zoom) passes `false` so it is not ratcheted in.
    */
   const applySplit = useCallback(
-    (panelPx: number) => {
+    (panelPx: number, remember = false) => {
       const shell = shellRef.current;
       if (!shell) return;
       const totalWidth = shell.clientWidth;
       const clamped = snapToDevicePixel(
-        Math.max(MIN_PANEL_WIDTH, Math.min(totalWidth - MIN_CHAT_WIDTH, panelPx)),
+        clampPanelWidth(totalWidth, panelPx),
         window.devicePixelRatio,
       );
-      panelRatioRef.current = clamped / totalWidth;
+      if (remember && totalWidth > 0) panelRatioRef.current = clamped / totalWidth;
       shell.style.setProperty('--nui-panel-w', `${clamped}px`);
+      setChatColumnSize(shell, totalWidth - clamped);
     },
     [shellRef],
   );
+
+  /**
+   * Re-derive the layout mode from the shell's own width: overlay (no second column) or split at
+   * the preferred ratio.
+   */
+  const syncLayout = useCallback(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    const totalWidth = shell.clientWidth;
+    if (shouldOverlayPanel(totalWidth)) {
+      shell.setAttribute('data-artifact-overlay', 'true');
+      shell.style.removeProperty('--nui-panel-w');
+      setChatColumnSize(shell, totalWidth);
+      setIsOverlay(true);
+      return;
+    }
+    shell.removeAttribute('data-artifact-overlay');
+    setIsOverlay(false);
+    applySplit(panelRatioRef.current * totalWidth);
+  }, [shellRef, applySplit]);
 
   /** Returns the current panel width in pixels from the CSS variable. */
   const getCurrentPanelW = useCallback((): number => {
@@ -118,7 +156,10 @@ export const ArtifactSplitterLayer: React.FC<Props> = ({ shellRef }) => {
       const shell = shellRef.current;
       if (shell) {
         shell.style.removeProperty('--nui-panel-w');
+        shell.removeAttribute('data-artifact-overlay');
+        shell.removeAttribute('data-chat-col');
       }
+      setIsOverlay(false);
       return;
     }
 
@@ -135,14 +176,12 @@ export const ArtifactSplitterLayer: React.FC<Props> = ({ shellRef }) => {
     }
     panelRatioRef.current = ratio;
 
-    // Apply after one RAF so the shell has its final clientWidth
-    const raf = requestAnimationFrame(() => {
-      const shell = shellRef.current;
-      if (!shell) return;
-      applySplit(ratio * shell.clientWidth);
-    });
+    // Decide the mode immediately (avoids a frame of a two-column layout on a narrow shell), then
+    // again after one RAF so the shell has its final clientWidth
+    syncLayout();
+    const raf = requestAnimationFrame(syncLayout);
     return () => cancelAnimationFrame(raf);
-  }, [isOpen, shellRef, applySplit]);
+  }, [isOpen, shellRef, syncLayout]);
 
   // ── Fullscreen detection ──────────────────────────────────────────────────
 
@@ -166,14 +205,10 @@ export const ArtifactSplitterLayer: React.FC<Props> = ({ shellRef }) => {
     const shell = shellRef.current;
     if (!shell) return;
 
-    const clamp = () => {
-      applySplit(panelRatioRef.current * shell.clientWidth);
-    };
-
-    const ro = new ResizeObserver(clamp);
+    const ro = new ResizeObserver(syncLayout);
     ro.observe(shell);
     return () => ro.disconnect();
-  }, [isOpen, shellRef, applySplit]);
+  }, [isOpen, shellRef, syncLayout]);
 
   // ── Drag — Pointer Capture API ────────────────────────────────────────────
 
@@ -226,7 +261,7 @@ export const ArtifactSplitterLayer: React.FC<Props> = ({ shellRef }) => {
       }
       const delta = e.clientX - dragStartXRef.current;
       // Drag right → chat gets wider → panel gets narrower (delta > 0 → smaller panelW)
-      applySplit(dragStartPanelWRef.current - delta);
+      applySplit(dragStartPanelWRef.current - delta, true);
     },
     [applySplit, endDrag],
   );
@@ -243,7 +278,7 @@ export const ArtifactSplitterLayer: React.FC<Props> = ({ shellRef }) => {
 
   // The splitter renders null when the panel closes or goes fullscreen; end any drag in flight
   // so `data-resizing` and `body.userSelect` are never left behind by a removed element.
-  const splitterVisible = isOpen && !isFullscreen;
+  const splitterVisible = isOpen && !isFullscreen && !isOverlay;
   useEffect(() => {
     if (!splitterVisible) endDrag();
   }, [splitterVisible, endDrag]);
@@ -254,8 +289,7 @@ export const ArtifactSplitterLayer: React.FC<Props> = ({ shellRef }) => {
   const handleDoubleClick = useCallback(() => {
     const shell = shellRef.current;
     if (!shell) return;
-    panelRatioRef.current = DEFAULT_RATIO;
-    applySplit(shell.clientWidth * DEFAULT_RATIO);
+    applySplit(shell.clientWidth * DEFAULT_RATIO, true);
     try {
       localStorage.setItem(STORAGE_KEY, String(DEFAULT_RATIO));
     } catch {
@@ -275,7 +309,7 @@ export const ArtifactSplitterLayer: React.FC<Props> = ({ shellRef }) => {
       const next = e.key === 'ArrowLeft'
         ? current + KEYBOARD_STEP_PX
         : current - KEYBOARD_STEP_PX;
-      applySplit(next);
+      applySplit(next, true);
       try {
         localStorage.setItem(STORAGE_KEY, String(panelRatioRef.current));
       } catch {
@@ -291,10 +325,11 @@ export const ArtifactSplitterLayer: React.FC<Props> = ({ shellRef }) => {
   const totalWidth = shell?.clientWidth ?? 0;
   const panelW = getCurrentPanelW();
   const chatW = totalWidth - panelW; // aria-valuenow = chat column width
+  const { chatMin, panelMin } = getSplitFloors(totalWidth);
 
   // ── Render ────────────────────────────────────────────────────────────────
 
-  if (!isOpen || isFullscreen) return null;
+  if (!splitterVisible) return null;
 
   return (
     <div
@@ -311,8 +346,8 @@ export const ArtifactSplitterLayer: React.FC<Props> = ({ shellRef }) => {
       aria-orientation="vertical"
       aria-label="Resize chat and artifact panels"
       aria-valuenow={Math.round(chatW)}
-      aria-valuemin={MIN_CHAT_WIDTH}
-      aria-valuemax={totalWidth - MIN_PANEL_WIDTH}
+      aria-valuemin={Math.round(chatMin)}
+      aria-valuemax={Math.round(totalWidth - panelMin)}
       tabIndex={0}
     >
       <div className="new-ui-artifact-splitter-line" />
