@@ -46,7 +46,7 @@ FROM --platform=linux/amd64 alpine:3.24 AS production
 RUN apk upgrade --no-cache && \
     apk add --no-cache ca-certificates libstdc++ \
         'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' \
-        'busybox>=1.37.0-r33' 'busybox-binsh>=1.37.0-r33' 'ssl_client>=1.37.0-r33' && \
+        'busybox>=1.37.0-r35' 'busybox-binsh>=1.37.0-r35' 'ssl_client>=1.37.0-r35' && \
     addgroup -S appgroup && adduser -S -G appgroup appuser
 COPY --from=base /usr/local/bin/node /usr/local/bin/node
 

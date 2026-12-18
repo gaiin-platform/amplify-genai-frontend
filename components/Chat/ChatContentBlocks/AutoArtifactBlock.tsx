@@ -17,6 +17,7 @@ import { appendAutoArtifactChunk, buildArtifactEditContext, findUserRequest, isC
 import { claimArtifactStream, getLiveConversations, getLiveSelectedConversationId, releaseArtifactStream } from "@/hooks/useChatSendService";
 import { condenseForConversationHistory, isRemoteConversation, saveConversations } from "@/utils/app/conversation";
 import { uploadConversation } from "@/services/remoteConversationService";
+import { decideArtifactStart } from "./autoArtifactStart";
 
 interface Props {
     content: string;
@@ -94,12 +95,20 @@ const repairJson = async () => {
     return fixedJson;
 }
 
+// Starts generation once, when the message has finished streaming (`ready`). This block stays
+// mounted while the artifact request streams in (see useStableCodeRenderer), so `ready` flips
+// false -> true on a live instance; the decision must not be consumed at mount.
 useEffect(() => {
-    if (!llmPromptedRef.current) {
-        llmPromptedRef.current = true;
-        if (ready && !message.data.artifactStatus && !artifactIsStreaming && !messageIsStreaming) prepareArtifacts(content, true);
-    }
-
+    const decision = decideArtifactStart({
+        ready,
+        alreadyPrompted: llmPromptedRef.current,
+        artifactStatus: message.data?.artifactStatus,
+        artifactIsStreaming,
+        messageIsStreaming,
+    });
+    if (decision === 'wait') return;
+    llmPromptedRef.current = true;
+    if (decision === 'start') prepareArtifacts(content, true);
 }, [ready]);
 
 const isInEndState = (status: ArtifactMessageStatus) => {
@@ -878,6 +887,7 @@ const DirectArtifactCard: React.FC<DirectCardProps> = ({ message, generating, sa
             }}>
                 {isGeneratingNow ? (
                     <svg width="18" height="18" viewBox="0 0 18 18" fill="none"
+                        data-nui-essential-motion="true"
                         style={{ animation: 'spin 0.9s linear infinite' }} aria-hidden="true">
                         <circle cx="9" cy="9" r="7" stroke="var(--accent)" strokeWidth="2"
                             strokeLinecap="round" strokeDasharray="28 16" />

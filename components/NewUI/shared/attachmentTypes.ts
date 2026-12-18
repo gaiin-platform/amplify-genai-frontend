@@ -54,6 +54,8 @@ export interface UIAttachment {
   sourceMessageId?: string;
 
   progress?: number;  // 0..1 while uploading; undefined = indeterminate
+  /** While status is 'uploading': bytes still going to storage, or the backend is processing the file. */
+  stage?: 'uploading' | 'processing';
   error?: string;     // §4.5 failure reason
 
   // underlying data

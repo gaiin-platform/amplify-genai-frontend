@@ -711,32 +711,35 @@ export const NewAccountSection: FC<NewAccountSectionProps> = ({ onUnsavedChange 
                     </div>
                   </div>
 
-                  {/* Month-to-date spend, API keys included */}
-                  <div
-                    title={mtdStatus === 'error' ? 'Cost data is unavailable right now.' : describeAccountCost(cost, account.id)}
-                    style={{ flexShrink: 0, textAlign: 'right', minWidth: '84px' }}
-                  >
-                    <div style={{
-                      fontSize: '13px',
-                      fontWeight: 600,
-                      lineHeight: '16px',
-                      color: cost && cost.total.totalCost > 10 ? 'var(--text-error)' : 'var(--text-primary)',
-                    }}>
-                      {mtdStatus === 'loading' ? (
-                        <IconLoader2
-                          size={14}
-                          aria-label="Loading cost"
-                          className="motion-safe:animate-spin motion-reduce:animate-none"
-                          style={{ color: 'var(--text-muted)' }}
-                        />
-                      ) : mtdStatus === 'error' ? (
-                        <span style={{ color: 'var(--text-muted)' }}>—</span>
-                      ) : (
-                        formatCurrency(cost?.total.totalCost ?? 0)
-                      )}
+                  {/* Month-to-date spend, API keys included. Shown for accounts with a COA on file; the
+                      general (No COA On File) account shows no cost. */}
+                  {account.id !== noCoaAccount.id && (
+                    <div
+                      title={mtdStatus === 'error' ? 'Cost data is unavailable right now.' : describeAccountCost(cost, account.id)}
+                      style={{ flexShrink: 0, textAlign: 'right', minWidth: '84px' }}
+                    >
+                      <div style={{
+                        fontSize: '13px',
+                        fontWeight: 600,
+                        lineHeight: '16px',
+                        color: cost && cost.total.totalCost > 10 ? 'var(--text-error)' : 'var(--text-primary)',
+                      }}>
+                        {mtdStatus === 'loading' ? (
+                          <IconLoader2
+                            size={14}
+                            aria-label="Loading cost"
+                            className="motion-safe:animate-spin motion-reduce:animate-none"
+                            style={{ color: 'var(--text-muted)' }}
+                          />
+                        ) : mtdStatus === 'error' ? (
+                          <span style={{ color: 'var(--text-muted)' }}>—</span>
+                        ) : (
+                          formatCurrency(cost?.total.totalCost ?? 0)
+                        )}
+                      </div>
+                      <div style={{ fontSize: '11px', color: 'var(--text-muted)', lineHeight: '14px' }}>This month</div>
                     </div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', lineHeight: '14px' }}>This month</div>
-                  </div>
+                  )}
 
                   {/* Rate limit — display or edit inline */}
                   {isEditing ? (

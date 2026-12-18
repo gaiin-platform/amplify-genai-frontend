@@ -40,6 +40,10 @@ import { ConversationStorage } from '@/types/conversationStorage';
 import { saveConversations } from '@/utils/app/conversation';
 import toast from 'react-hot-toast';
 import { SkillsLibrary } from '@/components/Skills/SkillsLibrary';
+import type { Skill } from '@/types/skill';
+import { withConversationSkillSelection } from '@/components/NewUI/shared/conversationSkillSelection';
+import { buildPromptWithInstruction } from '@/components/NewUI/shared/customInstructions';
+import { DEFAULT_SYSTEM_PROMPT } from '@/utils/app/const';
 import { NewMcpServersSection } from '@/components/NewUI/settings/NewMcpServersSection';
 import { NewApiKeysSection } from '@/components/NewUI/settings/NewApiKeysSection';
 import type { LeaveGuard } from '@/components/NewUI/settings/leaveGuard';
@@ -65,7 +69,7 @@ import { getUserWebSearchEnabled, setUserWebSearchEnabled, WEB_SEARCH_LEVEL3_INF
 import { getDeploymentFeatureAvailability } from '@/components/NewUI/shared/deploymentFeaturePolicy';
 import { ToggleSwitch } from '@/components/NewUI/shared/ToggleSwitch';
 import { activeSeasonalTheme } from '@/components/NewUI/home/seasonalTheme';
-import { HALLOWEEN_CONTROLS, THANKSGIVING_CONTROLS } from '@/components/NewUI/home/seasonalControlsConfig';
+import { HALLOWEEN_CONTROLS, THANKSGIVING_CONTROLS, HOLIDAYS_CONTROLS } from '@/components/NewUI/home/seasonalControlsConfig';
 import { useTrack } from '@/components/NewUI/shared/UiAnalytics';
 import {
   NewUILoadingStatus,
@@ -236,7 +240,13 @@ const GeneralSection: FC = () => {
   // ── Seasonal effects (rows only shown while that holiday's feature flag is on) ──
   const seasonalTheme = activeSeasonalTheme(featureFlags);
   const seasonalConfig =
-    seasonalTheme === 'halloween' ? HALLOWEEN_CONTROLS : seasonalTheme === 'thanksgiving' ? THANKSGIVING_CONTROLS : null;
+    seasonalTheme === 'halloween'
+      ? HALLOWEEN_CONTROLS
+      : seasonalTheme === 'thanksgiving'
+        ? THANKSGIVING_CONTROLS
+        : seasonalTheme === 'holidays'
+          ? HOLIDAYS_CONTROLS
+          : null;
   const [seasonalThemeEnabled, setSeasonalThemeEnabled] = useState(true);
   const [seasonalSendEnabled, setSeasonalSendEnabled] = useState(true);
   // Read on mount / theme change, and stay in sync with the corner control on the home page.
@@ -923,7 +933,7 @@ const GeneralSection: FC = () => {
           </div>
         )}
 
-        {/* Seasonal effects rows (Halloween / Thanksgiving) */}
+        {/* Seasonal effects rows (Halloween / Thanksgiving / winter holidays) */}
         {seasonalConfig && (
           <>
             {[
@@ -1124,9 +1134,26 @@ const AccountSection: FC<{
 // Skills Section
 // ---------------------------------------------------------------------------
 
-const SkillsSection: FC = () => {
-  const { state: { chatEndpoint } } = useContext(HomeContext);
+const SkillsSection: FC<{
+  onRequestLeave: (action: () => void) => void;
+  onClose: () => void;
+}> = ({ onRequestLeave, onClose }) => {
+  const { state: { chatEndpoint }, handleNewConversation } = useContext(HomeContext);
+  const featureFlags = useStableFeatureFlags();
   const wrapperRef = useRef<HTMLDivElement>(null);
+
+  // Same setup as the sidebar's New chat, plus the skill pre-attached (manual mode). NewHome seeds
+  // its composer chip from conversation.data.nuiSkillIds. Closing respects the unsaved-changes guard.
+  const handleUseSkill = useCallback((skill: Skill) => {
+    onRequestLeave(() => {
+      window.dispatchEvent(new CustomEvent('openArtifactsTrigger', { detail: { isOpen: false } }));
+      handleNewConversation({
+        prompt: buildPromptWithInstruction(DEFAULT_SYSTEM_PROMPT),
+        ...withConversationSkillSelection({}, [skill.id], 'manual'),
+      });
+      onClose();
+    });
+  }, [handleNewConversation, onClose, onRequestLeave]);
 
   if (!chatEndpoint) {
     return (
@@ -1138,7 +1165,7 @@ const SkillsSection: FC = () => {
 
   return (
     <div ref={wrapperRef} className="new-ui-skills-override relative" data-new-ui-settings-skills="true">
-      <SkillsLibrary chatEndpoint={chatEndpoint} />
+      <SkillsLibrary chatEndpoint={chatEndpoint} onUseSkill={featureFlags.skills ? handleUseSkill : undefined} />
       <NewUILegacyLoadingAdapter
         wrapperRef={wrapperRef}
         selector=".h-64 > .text-center:has(> svg.animate-spin)"
@@ -1287,7 +1314,9 @@ const SectionContent: FC<{
   sectionId: string;
   onAccountUnsavedChange: (unsaved: boolean) => void;
   onLeaveGuardChange: (guard: LeaveGuard | null) => void;
-}> = ({ sectionId, onAccountUnsavedChange, onLeaveGuardChange }) => {
+  onRequestLeave: (action: () => void) => void;
+  onClose: () => void;
+}> = ({ sectionId, onAccountUnsavedChange, onLeaveGuardChange, onRequestLeave, onClose }) => {
   switch (sectionId) {
     case 'general':
       return <GeneralSection />;
@@ -1302,7 +1331,7 @@ const SectionContent: FC<{
     case 'customInstructions':
       return <CustomInstructionsSection />;
     case 'skills':
-      return <SkillsSection />;
+      return <SkillsSection onRequestLeave={onRequestLeave} onClose={onClose} />;
     case 'connectors':
       return <NewConnectorsSection />;
     case 'mcp':
@@ -1876,6 +1905,8 @@ export const NewSettingsModal: FC<NewSettingsModalProps> = ({ onClose, openToSec
                 sectionId={activeSection}
                 onAccountUnsavedChange={setAccountHasUnsavedChanges}
                 onLeaveGuardChange={setSectionGuard}
+                onRequestLeave={requestLeave}
+                onClose={onClose}
               />
             </React.Suspense>
           </div>

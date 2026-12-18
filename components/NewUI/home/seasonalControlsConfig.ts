@@ -13,6 +13,11 @@ import {
   setThanksgivingPartEnabled,
   USER_THANKSGIVING_EFFECTS_CHANGED_EVENT,
 } from '@/components/NewUI/shared/userThanksgivingEffects';
+import {
+  getHolidayPartEnabled,
+  setHolidayPartEnabled,
+  USER_HOLIDAY_EFFECTS_CHANGED_EVENT,
+} from '@/components/NewUI/shared/userHolidayEffects';
 
 export interface SeasonalSettingsCopy {
   themeLabel: string;
@@ -58,5 +63,25 @@ export const THANKSGIVING_CONTROLS: SeasonalControlsConfig & { settings: Seasona
     themeHint: 'Festive home page: turkeys, falling leaves and a warm glow.',
     sendLabel: 'Leaf gust on send 🍂',
     sendHint: 'A gust of leaves sweeps across the screen when you send from the home page.',
+  },
+};
+
+export const HOLIDAYS_CONTROLS: SeasonalControlsConfig & { settings: SeasonalSettingsCopy } = {
+  idPrefix: 'hd',
+  icon: '❄️',
+  title: 'Holiday effects',
+  themeLabel: 'Holiday theme',
+  themeHint: 'Snowfall and twinkling lights',
+  sendLabel: 'Snowflakes on send',
+  sendHint: 'A flurry of snowflakes drifts across the screen when you send',
+  accentRgb: '59,130,246',
+  getEnabled: (part) => getHolidayPartEnabled(part === 'send' ? 'snow' : 'theme'),
+  setEnabled: (part, v) => setHolidayPartEnabled(part === 'send' ? 'snow' : 'theme', v),
+  changedEvent: USER_HOLIDAY_EFFECTS_CHANGED_EVENT,
+  settings: {
+    themeLabel: 'Holiday theme ❄️',
+    themeHint: 'Winter home page: falling snow and twinkling lights.',
+    sendLabel: 'Snowflakes on send',
+    sendHint: 'A flurry of snowflakes drifts across the screen when you send from the home page.',
   },
 };

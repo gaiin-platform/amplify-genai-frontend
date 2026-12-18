@@ -1345,89 +1345,95 @@ export const NewLibraryView: React.FC = () => {
                         <button type="button" role="tab" aria-selected={libraryMode === 'files'} onClick={() => setLibraryMode('files')} className="h-[28px] px-2.5 rounded-[6px] text-[12px]" style={{ backgroundColor: libraryMode === 'files' ? 'var(--bg-active)' : 'transparent', color: 'var(--text-secondary)' }}>Files</button>
                         <button type="button" role="tab" aria-selected={libraryMode === 'artifacts'} onClick={() => setLibraryMode('artifacts')} className="h-[28px] px-2.5 rounded-[6px] text-[12px]" style={{ backgroundColor: libraryMode === 'artifacts' ? 'var(--bg-active)' : 'transparent', color: 'var(--text-secondary)' }}>Artifacts</button>
                     </div>
-                    {/* Search */}
-                    <div className="relative">
-                        <IconSearch
-                            size={14}
-                            className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                            style={{ color: 'var(--text-muted)' }}
-                        />
-                        <input
-                            ref={searchRef}
-                            type="text"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            onKeyDown={handleSearchKeyDown}
-                            placeholder="Search files… (Enter)"
-                            className="h-[32px] pl-8 pr-3 rounded-[8px] text-[12px] border focus:outline-none w-[200px] transition-colors"
-                            style={{
-                                backgroundColor: 'var(--bg-raised)',
-                                borderColor: 'var(--border-subtle)',
-                                color: 'var(--text-primary)',
-                            }}
-                        />
-                    </div>
+                    {/* Files-only controls: search, refresh, delete mode and upload act on the files list.
+                        The Artifacts panel has its own "Refresh artifacts" button. */}
+                    {libraryMode === 'files' && (
+                        <>
+                            {/* Search */}
+                            <div className="relative">
+                                <IconSearch
+                                    size={14}
+                                    className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                                    style={{ color: 'var(--text-muted)' }}
+                                />
+                                <input
+                                    ref={searchRef}
+                                    type="text"
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    onKeyDown={handleSearchKeyDown}
+                                    placeholder="Search files… (Enter)"
+                                    className="h-[32px] pl-8 pr-3 rounded-[8px] text-[12px] border focus:outline-none w-[200px] transition-colors"
+                                    style={{
+                                        backgroundColor: 'var(--bg-raised)',
+                                        borderColor: 'var(--border-subtle)',
+                                        color: 'var(--text-primary)',
+                                    }}
+                                />
+                            </div>
 
-                    {/* Refresh */}
-                    <button
-                        onClick={() => setRefreshKey((k) => k + 1)}
-                        className="flex items-center justify-center h-[32px] w-[32px] rounded-[8px] transition-colors"
-                        style={{ color: 'var(--text-muted)' }}
-                        onMouseEnter={(e) => {
-                            (e.currentTarget as HTMLElement).style.backgroundColor = 'var(--bg-hover)';
-                            (e.currentTarget as HTMLElement).style.color = 'var(--text-primary)';
-                        }}
-                        onMouseLeave={(e) => {
-                            (e.currentTarget as HTMLElement).style.backgroundColor = 'transparent';
-                            (e.currentTarget as HTMLElement).style.color = 'var(--text-muted)';
-                        }}
-                        title="Refresh"
-                    >
-                        <IconRefresh size={15} />
-                    </button>
+                            {/* Refresh */}
+                            <button
+                                onClick={() => setRefreshKey((k) => k + 1)}
+                                className="flex items-center justify-center h-[32px] w-[32px] rounded-[8px] transition-colors"
+                                style={{ color: 'var(--text-muted)' }}
+                                onMouseEnter={(e) => {
+                                    (e.currentTarget as HTMLElement).style.backgroundColor = 'var(--bg-hover)';
+                                    (e.currentTarget as HTMLElement).style.color = 'var(--text-primary)';
+                                }}
+                                onMouseLeave={(e) => {
+                                    (e.currentTarget as HTMLElement).style.backgroundColor = 'transparent';
+                                    (e.currentTarget as HTMLElement).style.color = 'var(--text-muted)';
+                                }}
+                                title="Refresh"
+                            >
+                                <IconRefresh size={15} />
+                            </button>
 
-                    {/* Delete mode toggle */}
-                    <button
-                        onClick={() => {
-                            if (isDeleteMode) { setIsDeleteMode(false); setSelectedIds(new Set()); setShowDeleteConfirm(false); }
-                            else setIsDeleteMode(true);
-                        }}
-                        className="flex items-center justify-center h-[32px] w-[32px] rounded-[8px] transition-colors"
-                        style={{
-                            color: isDeleteMode ? '#E05252' : 'var(--text-muted)',
-                            backgroundColor: isDeleteMode ? 'rgba(224,82,82,0.1)' : 'transparent',
-                        }}
-                        onMouseEnter={(e) => {
-                            if (!isDeleteMode) {
-                                (e.currentTarget as HTMLElement).style.backgroundColor = 'var(--bg-hover)';
-                                (e.currentTarget as HTMLElement).style.color = 'var(--text-primary)';
-                            }
-                        }}
-                        onMouseLeave={(e) => {
-                            if (!isDeleteMode) {
-                                (e.currentTarget as HTMLElement).style.backgroundColor = 'transparent';
-                                (e.currentTarget as HTMLElement).style.color = 'var(--text-muted)';
-                            }
-                        }}
-                        title={isDeleteMode ? 'Cancel selection' : 'Select files to delete'}
-                    >
-                        <IconTrash size={15} />
-                    </button>
+                            {/* Delete mode toggle */}
+                            <button
+                                onClick={() => {
+                                    if (isDeleteMode) { setIsDeleteMode(false); setSelectedIds(new Set()); setShowDeleteConfirm(false); }
+                                    else setIsDeleteMode(true);
+                                }}
+                                className="flex items-center justify-center h-[32px] w-[32px] rounded-[8px] transition-colors"
+                                style={{
+                                    color: isDeleteMode ? '#E05252' : 'var(--text-muted)',
+                                    backgroundColor: isDeleteMode ? 'rgba(224,82,82,0.1)' : 'transparent',
+                                }}
+                                onMouseEnter={(e) => {
+                                    if (!isDeleteMode) {
+                                        (e.currentTarget as HTMLElement).style.backgroundColor = 'var(--bg-hover)';
+                                        (e.currentTarget as HTMLElement).style.color = 'var(--text-primary)';
+                                    }
+                                }}
+                                onMouseLeave={(e) => {
+                                    if (!isDeleteMode) {
+                                        (e.currentTarget as HTMLElement).style.backgroundColor = 'transparent';
+                                        (e.currentTarget as HTMLElement).style.color = 'var(--text-muted)';
+                                    }
+                                }}
+                                title={isDeleteMode ? 'Cancel selection' : 'Select files to delete'}
+                            >
+                                <IconTrash size={15} />
+                            </button>
 
-                    {/* Upload */}
-                    {featureFlags.uploadDocuments && (
-                        <button
-                            onClick={() => fileInputRef.current?.click()}
-                            className="flex items-center gap-1.5 h-[32px] px-3 rounded-[8px] text-[12px] font-medium text-white transition-opacity hover:opacity-90"
-                            style={{ backgroundColor: 'var(--accent)' }}
-                            disabled={uploading}
-                        >
-                            {uploading
-                                ? <IconLoader2 size={13} className="motion-safe:animate-spin motion-reduce:animate-none" />
-                                : <IconCloudUpload size={13} />
-                            }
-                            Upload
-                        </button>
+                            {/* Upload */}
+                            {featureFlags.uploadDocuments && (
+                                <button
+                                    onClick={() => fileInputRef.current?.click()}
+                                    className="flex items-center gap-1.5 h-[32px] px-3 rounded-[8px] text-[12px] font-medium text-white transition-opacity hover:opacity-90"
+                                    style={{ backgroundColor: 'var(--accent)' }}
+                                    disabled={uploading}
+                                >
+                                    {uploading
+                                        ? <IconLoader2 size={13} className="motion-safe:animate-spin motion-reduce:animate-none" />
+                                        : <IconCloudUpload size={13} />
+                                    }
+                                    Upload
+                                </button>
+                            )}
+                        </>
                     )}
                     <input
                         ref={fileInputRef}

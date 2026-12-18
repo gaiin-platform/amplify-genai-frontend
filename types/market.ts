@@ -2,7 +2,6 @@
 export enum MarketItemType {
     ASSISTANT = 'assistant',
     PROMPT = 'prompt',
-    AUTOMATION = 'automation',
     ROOT = 'root',
     COLLECTION = 'collection',
 }

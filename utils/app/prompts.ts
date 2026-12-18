@@ -16,6 +16,15 @@ export interface VariableFillOptions {
     [key: string]: VariableFillOption;
 }
 
+/**
+ * The message type to use when submitting a prompt template. "automation" templates
+ * are legacy: their JavaScript runner was removed, so they are sent as plain prompts.
+ */
+export const getTemplateMessageType = (templateType?: string | null): string => {
+  if (!templateType || templateType === MessageType.AUTOMATION) return MessageType.PROMPT;
+  return templateType;
+};
+
 export const createEmptyPrompt = (name: string, folderId: string | null):Prompt => {
   return {
     id: uuidv4(),
@@ -76,9 +85,6 @@ export const handleStartConversationWithPrompt = (handleNewConversation:any, pro
   }
 
   let tags: string[] = [...getPromptTags(rootPromptObj), ...getPromptTags(prompt)]
-  if (prompt.type == "automation") {
-    tags.push("automation");
-  }
   if (prompt.type === MessageType.PREFIX_PROMPT) {
     tags = [...tags, ...(prompt.data?.requiredTags || [])];
   }
@@ -409,9 +415,9 @@ export const variableTypeOptions = {
       stage: "display",
       type: "options",
       title: "Type",
-      options: [{label:"prompt",value:"prompt"},{label:"automation",value:"automation"}],
+      options: [{label:"prompt",value:"prompt"}],
       default: "prompt",
-      description: "What type of template (automation or prompt)",
+      description: "What type of template (prompt)",
     },
     startsWith: {
         stage: "display",

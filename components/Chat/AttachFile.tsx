@@ -58,7 +58,11 @@ export const handleFile = async (file: any,
     // or the file was blocked). `doc` is undefined if the failure happened before the document
     // was attached. Callers that render a per-attachment state use this to show a persistent
     // failure + retry instead of leaving the attachment looking like it is still uploading.
-    onUploadFailed?: (doc: AttachedDocument | undefined, message: string) => void
+    onUploadFailed?: (doc: AttachedDocument | undefined, message: string) => void,
+    // Called once the S3 PUT has finished and the backend is processing the file (text extraction,
+    // image resize); readiness is still only signalled by onUploadProgress(100). Lets callers show
+    // "Processing" instead of a bar stuck at 95%.
+    onUploadStage?: (doc: AttachedDocument, stage: 'processing') => void
 ) => {
 
     try {
@@ -193,9 +197,15 @@ export const handleFile = async (file: any,
                 }
 
                 console.log('[UPLOAD DEBUG] Waiting for S3 upload response...');
+                const uploadStartedAt = Date.now();
                 await response;
+                const uploadMs = Date.now() - uploadStartedAt;
+                onUploadStage?.(document, 'processing');
                 console.log('[UPLOAD DEBUG] S3 upload complete. Polling metadataUrl:', metadataUrl);
+                const processingStartedAt = Date.now();
                 const readyStatus = await checkContentReady(metadataUrl, 120, abortController);
+                // Separates upload time from backend processing time (what the user waits on).
+                console.info(`[UPLOAD TIMING] type=${type} bytes=${size} putMs=${uploadMs} processingMs=${Date.now() - processingStartedAt}`);
 
                 if (readyStatus && readyStatus.success) {
 

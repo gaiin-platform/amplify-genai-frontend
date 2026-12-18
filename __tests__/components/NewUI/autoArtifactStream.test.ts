@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appendAutoArtifactChunk, mergeAutoArtifactMessage, replaceConversationById } from '@/components/NewUI/shared/autoArtifactStream';
+import { appendAutoArtifactChunk, mergeAutoArtifactMessage, replaceConversationById, stripArtifactEndMarker } from '@/components/NewUI/shared/autoArtifactStream';
 import { conversationWithCompressedMessages, conversationWithUncompressedMessages } from '@/utils/app/conversation';
 
 describe('appendAutoArtifactChunk', () => {
@@ -107,5 +107,115 @@ describe('replaceConversationById', () => {
     expect(all).toHaveLength(2);
     expect(all[0]).toMatchObject({ id: 'source', condensed: true, artifacts: { a1: [{ artifactId: 'a1' }] } });
     expect(all[1]).toBe(opened);
+  });
+});
+
+
+// Feeds chunks the way AutoArtifactBlock does: each chunk is appended to the carried-over buffer, then a
+// final call with done = true flushes what is left.
+function runStream(chunks: string[], startInAssistant = false) {
+  let buffer = '';
+  let inAssistant = startInAssistant;
+  let artifact = '';
+  let assistant = '';
+  for (const chunk of chunks) {
+    const result = appendAutoArtifactChunk(buffer, chunk, inAssistant);
+    buffer = result.buffer;
+    inAssistant = result.inAssistantText;
+    artifact += result.artifactText;
+    assistant += result.assistantText;
+  }
+  const last = appendAutoArtifactChunk(buffer, '', inAssistant, true);
+  return { artifact: artifact + last.artifactText, assistant: assistant + last.assistantText };
+}
+
+const splitAt = (text: string, index: number) => [text.slice(0, index), text.slice(index)];
+
+describe('completion marker (~END_A~) never reaches the client', () => {
+  // The buffers from the issue's table, as artifact text and as chat commentary.
+  const buffers = [
+    '~END_A~',
+    'done.\n~END_A~',
+    '~END_A~\n',
+    '~END_A~</>',
+    'about ~5 min ~END_A~',
+    '~END_A',
+  ];
+
+  it.each(buffers)('strips it from artifact text: %j', (buffer) => {
+    const { artifact, assistant } = runStream([buffer]);
+    expect(artifact).not.toContain('END_A');
+    expect(assistant).not.toContain('END_A');
+  });
+
+  it.each(buffers)('strips it from chat commentary: %j', (buffer) => {
+    const { artifact, assistant } = runStream(['<>' + buffer.replace('</>', '') + '</>']);
+    expect(artifact).not.toContain('END_A');
+    expect(assistant).not.toContain('END_A');
+  });
+
+  it('keeps the surrounding text', () => {
+    expect(runStream(['Intro\n~END_A~\nOutro']).artifact).toBe('Intro\n\nOutro');
+    expect(runStream(['<>Done. ~END_A~</>doc']).assistant).toBe('Done. ');
+    expect(runStream(['<>Done. ~END_A~</>doc']).artifact).toBe('doc');
+    expect(runStream(['about ~5 min ~END_A~']).artifact).toBe('about ~5 min ');
+  });
+
+  it('strips the marker when the model leaves out the closing tilde and keeps writing', () => {
+    expect(runStream(['text ~END_A more']).artifact).toBe('text  more');
+    expect(runStream(['<>text ~END_A\nmore</>']).assistant).toBe('text \nmore');
+  });
+
+  it('strips a marker split across two chunks at every position, in artifact and chat text', () => {
+    const marker = '~END_A~';
+    for (const wrapped of [`intro ${marker} outro`, `<>intro ${marker} outro</>`]) {
+      const start = wrapped.indexOf(marker);
+      for (let offset = 1; offset < marker.length; offset += 1) {
+        const { artifact, assistant } = runStream(splitAt(wrapped, start + offset));
+        expect(artifact + assistant, `split ${offset} of ${JSON.stringify(wrapped)}`).not.toContain('END_A');
+        expect(artifact + assistant).not.toContain('~END');
+        expect(artifact + assistant).toContain('intro ');
+        expect(artifact + assistant).toContain(' outro');
+      }
+    }
+  });
+
+  it('strips the marker when the stream is cut into single characters', () => {
+    const text = 'Table\nrow ~5%\n~END_A~\n';
+    const { artifact } = runStream(text.split(''));
+    expect(artifact).toBe('Table\nrow ~5%\n\n');
+  });
+
+  it('drops a dangling partial marker when the stream ends, but keeps ordinary tildes', () => {
+    expect(runStream(['text ~END_']).artifact).toBe('text ');
+    expect(runStream(['text ~END_A']).artifact).toBe('text ');
+    expect(runStream(['text ~END']).artifact).toBe('text ');
+    expect(runStream(['<>text ~END_A</>doc']).assistant).toBe('text ');
+    // Too short to be a marker: legitimate content survives the end of the stream.
+    expect(runStream(['wait ~']).artifact).toBe('wait ~');
+    expect(runStream(['wait ~E']).artifact).toBe('wait ~E');
+    expect(runStream(['cost ~5']).artifact).toBe('cost ~5');
+    expect(runStream(['~~struck~~']).artifact).toBe('~~struck~~');
+  });
+
+  it('does not change text without a marker, however it is chunked', () => {
+    const text = 'State,Capital\nAlabama,Montgomery\n<>Anything else? ~5 or so<';
+    const whole = runStream([text]);
+    for (let i = 1; i < text.length; i += 1) {
+      const split = runStream(splitAt(text, i));
+      expect(split).toEqual(whole);
+    }
+    expect(whole.artifact).toBe('State,Capital\nAlabama,Montgomery\n');
+  });
+});
+
+describe('stripArtifactEndMarker', () => {
+  it('removes every marker, with or without the closing tilde', () => {
+    expect(stripArtifactEndMarker('a~END_A~b~END_A~c~END_Ad')).toBe('abcd');
+  });
+
+  it('only removes a trailing partial marker when asked', () => {
+    expect(stripArtifactEndMarker('a ~END_')).toBe('a ~END_');
+    expect(stripArtifactEndMarker('a ~END_', true)).toBe('a ');
   });
 });

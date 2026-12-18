@@ -442,8 +442,6 @@ export const ChatInput = ({
     const assistantSelectorRef = useRef<HTMLDivElement | null>(null);
     const contextManagerRef = useRef<HTMLDivElement | null>(null);
 
-    const [isWorkflowOn, setWorkflowOn] = useState(false);
-
     // const [factTypes, setFactTypes] = useState<{ [key: string]: string }>({});
     // const [selectedProjects, setSelectedProjects] = useState<{ [key: string]: string }>({});
 
@@ -675,8 +673,6 @@ export const ChatInput = ({
             }
         }
 
-        const type = (isWorkflowOn) ? MessageType.AUTOMATION : MessageType.PROMPT;
-        
         // Prepare message content and label for large text handling
         let messageContent = content || '';
         let messageLabel = content || '';
@@ -735,7 +731,7 @@ export const ChatInput = ({
             role: 'user',
             content: messageContent,
             label: messageLabel,
-            type: type,
+            type: MessageType.PROMPT,
             data: messageData,
             configuredTools: (() => {
                 // When assistant has built-in actions/builtIns, merge them with any chat-input actions
@@ -762,24 +758,21 @@ export const ChatInput = ({
 
         if (documents && documents?.length > 0) {
 
-            if (!isWorkflowOn) {
+            msg.content = extractDocumentsLocally ?
+                handleAppendDocumentsToContent(content, documents) : content;
 
-                msg.content = extractDocumentsLocally ?
-                    handleAppendDocumentsToContent(content, documents) : content;
-
-                // Rough token-to-character conversion: 1 token ≈ 4 characters
-                const contextWindow = selectedConversation?.model.inputContextWindow;
-                if (contextWindow) {
-                    const maxChars = contextWindow * 4; // Convert tokens to approximate characters
-                    if (msg.content.length > maxChars) {
-                        alert(
-                            t(
-                                `Message limit is approximately {{maxTokens}} tokens ({{maxChars}} characters). Your prompt and attached documents are {{valueLength}} characters. Please remove the attached documents or choose smaller excerpts.`,
-                                { maxTokens: contextWindow, maxChars, valueLength: msg.content.length },
-                            ),
-                        );
-                        return;
-                    }
+            // Rough token-to-character conversion: 1 token ≈ 4 characters
+            const contextWindow = selectedConversation?.model.inputContextWindow;
+            if (contextWindow) {
+                const maxChars = contextWindow * 4; // Convert tokens to approximate characters
+                if (msg.content.length > maxChars) {
+                    alert(
+                        t(
+                            `Message limit is approximately {{maxTokens}} tokens ({{maxChars}} characters). Your prompt and attached documents are {{valueLength}} characters. Please remove the attached documents or choose smaller excerpts.`,
+                            { maxTokens: contextWindow, maxChars, valueLength: msg.content.length },
+                        ),
+                    );
+                    return;
                 }
             }
         }
@@ -1053,10 +1046,7 @@ export const ChatInput = ({
         };
     }, []);
 
-    let buttonClasses = "left-1 top-2 rounded-sm p-1 text-neutral-800 opacity-60 hover:bg-neutral-200 hover:text-neutral-900 dark:bg-opacity-50 dark:text-neutral-100 dark:hover:text-neutral-200";
-    if (isWorkflowOn) {
-        buttonClasses += " bg-green-400 text-white"; // provide your desired 'on' state style classes
-    }
+    const buttonClasses = "left-1 top-2 rounded-sm p-1 text-neutral-800 opacity-60 hover:bg-neutral-200 hover:text-neutral-900 dark:bg-opacity-50 dark:text-neutral-100 dark:hover:text-neutral-200";
 
     const onCancelUpload = (document: AttachedDocument) => {
         try {
