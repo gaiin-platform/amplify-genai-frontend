@@ -1,8 +1,10 @@
 # amplify-genai-frontend
 
-> ## :new: v0.9.5 (New UI release)
+> ## :new: v0.9.5.1 (maintenance release)
 >
-> Version 0.9.5 adds the Amplify **New UI**. It is **off by default** and is switched on by an admin with the `newUi` feature flag. **Deploy the [backend](https://github.com/gaiin-platform/amplify-genai-backend) v0.9.5 first**, then rebuild and deploy this frontend. This release moves Next.js from 14 to 15 and needs Node.js 20 or newer. Read [RELEASE_NOTES_NEW_UI.md](./RELEASE_NOTES_NEW_UI.md) before upgrading. For white labeling a Docker build, see [docs/WHITE_LABEL.md](./docs/WHITE_LABEL.md).
+> Version 0.9.5.1 is a bug-fix and quality-of-life release on top of v0.9.5 (New UI). **Deploy the [backend](https://github.com/gaiin-platform/amplify-genai-backend) v0.9.5.1 first**, then rebuild and deploy this frontend. The runtime image is now a slim Alpine standalone server started with `node server.js` (it was `npm start`), with no change to local development, container count or ports. If you override the container command, check any ECS command override or health check before deploying. Read [RELEASE_NOTES_v0.9.5.1.md](./RELEASE_NOTES_v0.9.5.1.md) before upgrading.
+>
+> Coming from v0.9.4 or earlier? Read [RELEASE_NOTES_NEW_UI.md](./RELEASE_NOTES_NEW_UI.md) (v0.9.5) first. v0.9.5 adds the Amplify **New UI**, which is **off by default** and switched on by an admin with the `newUi` feature flag. It moves Next.js from 14 to 15 and needs Node.js 20 or newer. For white labeling a Docker build, see [docs/WHITE_LABEL.md](./docs/WHITE_LABEL.md).
 
 > ## :warning: v0.9.0 Breaking Change
 >
