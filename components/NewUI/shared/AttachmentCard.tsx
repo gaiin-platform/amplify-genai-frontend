@@ -100,6 +100,7 @@ export const AttachmentCard: React.FC<AttachmentCardProps> = ({
   const progressFraction = progress ?? 0;
   const isIndeterminate = status === 'uploading' && progress === undefined;
   const isUploading = status === 'uploading';
+  const isProcessing = isUploading && attachment.stage === 'processing';
   const isPreparingPreview = attachment.previewState === 'pending';
   const showRemove =
     !readOnly &&
@@ -301,7 +302,7 @@ export const AttachmentCard: React.FC<AttachmentCardProps> = ({
           {/* ── Upload progress spinner — centered overlay ── */}
           {isUploading && (
             <div
-              className="absolute inset-0 flex items-center justify-center"
+              className="absolute inset-0 flex flex-col items-center justify-center gap-1"
               style={{
                 borderRadius: 12,
                 pointerEvents: 'none',
@@ -311,7 +312,7 @@ export const AttachmentCard: React.FC<AttachmentCardProps> = ({
               role="progressbar"
               aria-valuenow={isIndeterminate ? undefined : Math.round(progressFraction * 100)}
               aria-busy={isIndeterminate || undefined}
-              aria-label={`Uploading ${name}`}
+              aria-label={`${isProcessing ? 'Processing' : 'Uploading'} ${name}`}
             >
               <svg
                 width="36"
@@ -354,6 +355,11 @@ export const AttachmentCard: React.FC<AttachmentCardProps> = ({
                   />
                 )}
               </svg>
+              {isProcessing && (
+                <span style={{ fontSize: 11, lineHeight: 1.2, color: 'var(--text-secondary)' }}>
+                  Processing…
+                </span>
+              )}
             </div>
           )}
           {isPreparingPreview && !isUploading && (

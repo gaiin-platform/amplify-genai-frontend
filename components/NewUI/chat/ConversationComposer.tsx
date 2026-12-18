@@ -596,6 +596,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
               ? {
                   ...a,
                   status: 'uploading' as const,
+                  stage: 'uploading' as const,
                   progress: Math.min(1, progress / 100),
                 }
               : a,
@@ -624,6 +625,22 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
       setUIAttachments((prev) =>
         prev.map((a) =>
           a.id === doc.id ? { ...a, status: 'ready' as const, progress: 1 } : a,
+        ),
+      );
+    },
+    [],
+  );
+
+  // The PUT finished; the backend is processing the file. Still not sendable: only
+  // onUploadProgress(100) marks a card ready.
+  const handleDocUploadStage = useCallback(
+    (doc: AttachedDocument, stage: 'processing') => {
+      if (cancelledUploadsRef.current.has(doc.id)) return;
+      setUIAttachments((prev) =>
+        prev.map((a) =>
+          a.id === doc.id && a.status === 'uploading'
+            ? { ...a, stage, progress: undefined }
+            : a,
         ),
       );
     },
@@ -1154,6 +1171,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
           [], // tags
           undefined, // onSensitivityBlock (falls back to alert)
           handleUploadFailed,
+          handleDocUploadStage,
         );
       } catch {
         // silently ignore — user sees no card but the file isn't lost
@@ -1165,6 +1183,7 @@ export const ConversationComposer: React.FC<ConversationComposerProps> = ({
       handleDocSetMetadata,
       handleDocSetAbortController,
       handleDocUploadProgress,
+      handleDocUploadStage,
       featureFlags.uploadDocuments,
     ],
   );
