@@ -102,6 +102,10 @@ describe('Winter holidays theme', () => {
     expect(svg).toMatch(/^<svg viewBox="0 0 24 24"/);
     expect(svg).toContain('<path d="M');
     expect(svg).not.toMatch(/NaN|undefined/);
+    // Six identical arms 60 degrees apart, so the flake is symmetric by construction.
+    expect(svg.match(/<path /g)).toHaveLength(6);
+    expect([...svg.matchAll(/rotate\((\d+) 12 12\)/g)].map((m) => Number(m[1]))).toEqual([0, 60, 120, 180, 240, 300]);
+    expect(renderToStaticMarkup(<HolidaysGreeting />).match(/<path /g)).toHaveLength(6);
   });
 
   it('is religion-agnostic: no religious figures, tree or gift imagery anywhere users can see or hear it', () => {

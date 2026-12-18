@@ -8,6 +8,7 @@
  * composer stays usable, and all motion is disabled under prefers-reduced-motion.
  */
 import React from 'react';
+import { SNOWFLAKE_ARM, SNOWFLAKE_ARM_ANGLES } from '@/components/NewUI/home/snowflakeFlurry';
 
 /** Deterministic pseudo-random in [0,1) so the snow layout is stable between renders. */
 const seeded = (i: number, k: number) => {
@@ -87,7 +88,7 @@ const Snowfall = () => (
   </>
 );
 
-const SnowflakeMark = ({ size = 48 }: { size?: number }) => (
+const SnowflakeMark = ({ size = 46 }: { size?: number }) => (
   <svg
     className="hd-mark"
     width={size}
@@ -97,11 +98,14 @@ const SnowflakeMark = ({ size = 48 }: { size?: number }) => (
     aria-label="Snowflake"
     fill="none"
     stroke="currentColor"
-    strokeWidth="1.5"
+    strokeWidth="1.15"
     strokeLinecap="round"
+    strokeLinejoin="round"
   >
-    <path d="M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7" />
-    <path d="m9.5 3.8 2.5 2.2 2.5-2.2M9.5 20.2l2.5-2.2 2.5 2.2M4.2 9.2l3.3.9-.9 3.3M19.8 14.8l-3.3-.9.9-3.3M4.2 14.8l3.3-.9-.9-3.3M19.8 9.2l-3.3.9.9 3.3" />
+    {SNOWFLAKE_ARM_ANGLES.map((deg) => (
+      <path key={deg} d={SNOWFLAKE_ARM} transform={`rotate(${deg} 12 12)`} />
+    ))}
+    <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
   </svg>
 );
 
@@ -182,7 +186,7 @@ const HolidaysStyles = () => (
       animation: hd-twinkle 2.6s ease-in-out infinite;
     }
 
-    .hd-mark { flex-shrink: 0; color: #3b82f6; filter: drop-shadow(0 0 10px rgba(96,165,250,.45)); animation: hd-spin 24s linear infinite; }
+    .hd-mark { flex-shrink: 0; color: #2563eb; animation: hd-spin 60s linear infinite; }
     .dark .hd-mark { color: #bfdbfe; }
 
     .hd-title { color: #1e40af; }

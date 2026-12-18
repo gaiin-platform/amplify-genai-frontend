@@ -44,11 +44,19 @@ const defaultOrigin = (): { x: number; y: number } => {
   return { x: window.innerWidth / 2, y: window.innerHeight * 0.6 };
 };
 
-/** A six-armed snowflake with small side branches; `currentColor` so it follows the theme. */
+/**
+ * One arm of the snowflake, pointing up from the centre of a 24x24 box: a spine with two pairs of
+ * side branches. The flake is this arm repeated six times, 60 degrees apart, so it is symmetric by
+ * construction and the hero mark and the send flurry share the exact same shape.
+ */
+export const SNOWFLAKE_ARM = 'M12 12V2.2M12 5.2 9.5 2.9M12 5.2l2.5-2.3M12 8.2 10.5 6.9M12 8.2l1.5-1.3';
+export const SNOWFLAKE_ARM_ANGLES = [0, 60, 120, 180, 240, 300] as const;
+
+/** A six-armed snowflake; `currentColor` so it follows the theme. */
 export const snowflakeSvg = (): string =>
-  `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-    <path d="M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7"/>
-    <path d="m9.5 3.8 2.5 2.2 2.5-2.2M9.5 20.2l2.5-2.2 2.5 2.2M4.2 9.2l3.3.9-.9 3.3M19.8 14.8l-3.3-.9.9-3.3M4.2 14.8l3.3-.9-.9-3.3M19.8 9.2l-3.3.9.9 3.3"/>
+  `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">
+    ${SNOWFLAKE_ARM_ANGLES.map((deg) => `<path d="${SNOWFLAKE_ARM}" transform="rotate(${deg} 12 12)"/>`).join('')}
+    <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/>
   </svg>`;
 
 /** @param origin where the flurry bursts from (default: the landing composer) */
