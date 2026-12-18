@@ -711,9 +711,9 @@ export const NewAccountSection: FC<NewAccountSectionProps> = ({ onUnsavedChange 
                     </div>
                   </div>
 
-                  {/* Month-to-date spend, API keys included. Only the general (No COA On File) account
-                      shows a cost; accounts with a COA on file do not. */}
-                  {account.id === noCoaAccount.id && (
+                  {/* Month-to-date spend, API keys included. Shown for accounts with a COA on file; the
+                      general (No COA On File) account shows no cost. */}
+                  {account.id !== noCoaAccount.id && (
                     <div
                       title={mtdStatus === 'error' ? 'Cost data is unavailable right now.' : describeAccountCost(cost, account.id)}
                       style={{ flexShrink: 0, textAlign: 'right', minWidth: '84px' }}
