@@ -33,12 +33,6 @@ describe('activeSeasonalTheme', () => {
     expect(activeSeasonalTheme({ halloween: true, thanksgiving: true, holidays: true }, dec)).toBe('holidays');
   });
 
-  it('still honours the previous flag key until it is renamed', () => {
-    expect(activeSeasonalTheme({ christmas: true }, dec)).toBe('holidays');
-    expect(activeSeasonalTheme({ christmas: false }, dec)).toBeNull();
-    expect(activeSeasonalTheme({ halloween: true, christmas: true }, dec)).toBe('holidays');
-  });
-
   it('hands back to the earlier holiday outside December', () => {
     expect(activeSeasonalTheme({ thanksgiving: true, holidays: true }, nov)).toBe('thanksgiving');
     expect(activeSeasonalTheme({ halloween: true, holidays: true }, oct)).toBe('halloween');

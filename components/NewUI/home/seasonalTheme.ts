@@ -18,12 +18,6 @@ type Holiday = Exclude<SeasonalTheme, null>;
 /** Calendar order — also the fallback precedence when no enabled theme is in its month. */
 const HOLIDAYS: readonly Holiday[] = ['halloween', 'thanksgiving', 'holidays'];
 
-/**
- * Previous key of the `holidays` flag. Still honoured so a deployment that already enabled it keeps its
- * theme until an admin recreates the flag as `holidays`; remove once no deployment uses it.
- */
-const LEGACY_HOLIDAYS_FLAG = 'christmas';
-
 /** The month (Date#getMonth, 0-based) each theme is "in season". */
 const SEASON_MONTH: Record<Holiday, number> = {
   halloween: 9,
@@ -35,7 +29,7 @@ export function activeSeasonalTheme(
   featureFlags?: { [key: string]: boolean } | null,
   now: Date = new Date(),
 ): SeasonalTheme {
-  const enabled = HOLIDAYS.filter((h) => featureFlags?.[h] === true || (h === 'holidays' && featureFlags?.[LEGACY_HOLIDAYS_FLAG] === true));
+  const enabled = HOLIDAYS.filter((h) => featureFlags?.[h] === true);
   if (enabled.length <= 1) return enabled[0] ?? null;
   return enabled.find((h) => SEASON_MONTH[h] === now.getMonth()) ?? enabled[0];
 }
