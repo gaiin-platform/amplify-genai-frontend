@@ -10,6 +10,7 @@
 
 import React, { useState, useCallback, useRef } from 'react';
 import {
+  IconArrowLeft,
   IconPlus,
   IconPencil,
   IconTrash,
@@ -87,31 +88,36 @@ const InstructionEditor: React.FC<InstructionEditorProps> = ({
       {/* Back button + heading */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
         <button
+          type="button"
           onClick={onCancel}
+          className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[--accent] bg-[var(--bg-raised)] hover:bg-[var(--bg-hover)] transition-colors"
           style={{
-            display: 'flex',
+            display: 'inline-flex',
             alignItems: 'center',
             gap: '6px',
-            background: 'none',
-            border: 'none',
+            height: '34px',
+            padding: '0 12px',
+            borderRadius: '8px',
+            border: '1px solid var(--border-subtle)',
             cursor: 'pointer',
-            color: 'var(--text-secondary)',
+            color: 'var(--text-primary)',
             fontSize: '13px',
-            padding: '4px 0',
+            fontWeight: 500,
           }}
           aria-label="Back to list"
         >
-          ← Back
+          <IconArrowLeft size={15} aria-hidden="true" /> Back
         </button>
-        <span
+        <h3
           style={{
+            margin: 0,
             fontSize: '15px',
             fontWeight: 600,
             color: 'var(--text-primary)',
           }}
         >
           {isNew ? 'New Instruction' : 'Edit Instruction'}
-        </span>
+        </h3>
       </div>
 
       {/* Editor card */}
