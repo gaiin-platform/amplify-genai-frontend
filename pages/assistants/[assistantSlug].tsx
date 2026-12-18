@@ -36,6 +36,10 @@ import { getFileDownloadUrl } from '@/services/fileService';
 import { fetchImageFromPresignedUrl } from '@/utils/app/files';
 import { Logo } from '@/components/Logo/Logo';
 import { buildPromptWithInstruction } from '@/components/NewUI/shared/customInstructions';
+import { getFeatureFlags } from '@/services/adminService';
+import { useDataDisclosureGate } from '@/hooks/useDataDisclosureGate';
+import { DataDisclosureGate } from '@/components/Home/DataDisclosureGate';
+import { appendAssistantDisclaimer } from '@/utils/app/assistantDisclaimer';
 
 // Extend the Model type to include isDefault property
 interface Model extends BaseModel {
@@ -140,6 +144,12 @@ const AssistantPage = ({
   const [assistantName, setAssistantName] = useState('Loading Assistant...');
   const [assistantDefinition, setAssistantDefinition] = useState<AssistantDefinition | undefined>(undefined);
   const [lightMode, setLightMode] = useState<Theme>('dark');
+  // Data Disclosure Agreement gate (same rule as the home page). Flags are fetched once signed in.
+  const [dataDisclosureFlag, setDataDisclosureFlag] = useState<boolean | undefined>(undefined);
+  const [flagsLoaded, setFlagsLoaded] = useState(false);
+  const dataDisclosureGate = useDataDisclosureGate(dataDisclosureFlag, flagsLoaded);
+  // Latest assistant disclaimer streamed in the message state for the reply being produced.
+  const assistantDisclaimerRef = useRef<string>('');
   const [defaultModel, setDefaultModel] = useState<any>(null);
   const [loadingMessage, setLoadingMessage] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -259,6 +269,32 @@ const AssistantPage = ({
 
   // Get the current active model (selected or default)
   const activeModel = selectedModel || defaultModel;
+
+  useEffect(() => {
+    if (!session || flagsLoaded) return;
+    let active = true;
+    (async () => {
+      // Same tolerance as the home page: a couple of retries, then continue with no flags.
+      const retryDelaysMs = [1000, 3000];
+      let flag: boolean | undefined;
+      for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
+        try {
+          const result = await getFeatureFlags();
+          if (result.success && result.data && Object.keys(result.data).length > 0) {
+            flag = !!result.data.dataDisclosure;
+            break;
+          }
+        } catch (e) {
+          console.log('Failed to get feature flags: ', e);
+        }
+        if (attempt < retryDelaysMs.length) await new Promise((r) => setTimeout(r, retryDelaysMs[attempt]));
+      }
+      if (!active) return;
+      setDataDisclosureFlag(flag);
+      setFlagsLoaded(true);
+    })();
+    return () => { active = false; };
+  }, [session, flagsLoaded]);
 
   // Set selected model to default model on initial load
   useEffect(() => {
@@ -610,6 +646,20 @@ const AssistantPage = ({
         const { value, done: doneReading } = await reader.read();
         done = doneReading;
 
+        if (done) {
+          // Final update with the assistant's disclaimer appended, as in the standard chat
+          const withDisclaimer = appendAssistantDisclaimer(summaryText, assistantDisclaimerRef.current);
+          if (withDisclaimer !== summaryText) {
+            setMessages(prev => {
+              const newMessages = [...prev];
+              if (newMessages.length > 0 && newMessages[newMessages.length - 1].role === 'assistant') {
+                newMessages[newMessages.length - 1] = { role: 'assistant', content: withDisclaimer };
+              }
+              return newMessages;
+            });
+          }
+        }
+
         if (value) {
           const chunkValue = decoder.decode(value, { stream: true });
           summaryText += chunkValue;
@@ -659,6 +709,7 @@ const AssistantPage = ({
 
     // Set sending flag to prevent duplicate rapid sends
     sendingRef.current = true;
+    assistantDisclaimerRef.current = '';
 
     // If messagesOverride provided (e.g., from edit), use it; otherwise add new user message
     let messagesToSend: any[];
@@ -690,6 +741,7 @@ const AssistantPage = ({
     const handleMessageStateWithIndex = (state: any) => {
       try {
         // Update the ref immediately with the current ref value (not stale React state)
+        if (state?.currentAssistantDisclaimer) assistantDisclaimerRef.current = state.currentAssistantDisclaimer;
         const currentState = messageStateRef.current || {};
         const newState = { ...currentState, [assistantMessageIndex]: state };
 
@@ -842,13 +894,13 @@ const AssistantPage = ({
           }
         }
 
-        // Final update to ensure last content is displayed
+        // Final update to ensure last content is displayed (with the assistant's disclaimer, as in the standard chat)
         setMessages(prev => {
           const newMessages = [...prev];
           if (newMessages.length > 0) {
             newMessages[newMessages.length - 1] = {
               role: 'assistant',
-              content: text
+              content: appendAssistantDisclaimer(text, assistantDisclaimerRef.current)
             };
           }
           return newMessages;
@@ -980,6 +1032,7 @@ const AssistantPage = ({
   };
 
   const handleMessageState = (state: any) => {
+    if (state?.currentAssistantDisclaimer) assistantDisclaimerRef.current = state.currentAssistantDisclaimer;
     const messageIndex = messages.length - 1;
     setMessageState({ ...messageState, [messageIndex]: state });
   }
@@ -1217,6 +1270,35 @@ const AssistantPage = ({
           </div>
         </div>
       </MainLayout>
+    );
+  }
+
+  // Data Disclosure Agreement: no chat (and no input) until the current agreement is accepted.
+  if (!flagsLoaded || dataDisclosureGate.status === 'loading') {
+    return (
+      <MainLayout
+        title="Loading Assistant"
+        description={`Chat with ${assistantName}`}
+        theme={lightMode}
+        showLeftSidebar={false}
+        showRightSidebar={false}
+      >
+        <div className="flex h-full items-center justify-center bg-white dark:bg-[#343541]">
+          <LoadingDialog open={true} message="Setting up the assistant..." />
+        </div>
+      </MainLayout>
+    );
+  }
+  if (dataDisclosureGate.status === 'required' || dataDisclosureGate.status === 'error') {
+    return (
+      <DataDisclosureGate
+        disclosure={dataDisclosureGate.disclosure}
+        userEmail={session?.user?.email}
+        loadError={dataDisclosureGate.status === 'error'}
+        onRetry={dataDisclosureGate.retry}
+        onAccepted={dataDisclosureGate.markAccepted}
+        lightMode={lightMode}
+      />
     );
   }
 
