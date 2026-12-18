@@ -23,6 +23,7 @@ import {
     getPublicSkills
 } from '@/services/skillsService';
 import { SkillEditor } from './SkillEditor';
+import { SelectControl } from '@/components/NewUI/shared/FormControls';
 
 interface SkillsLibraryProps {
     chatEndpoint: string;
@@ -294,16 +295,20 @@ export const SkillsLibrary: FC<SkillsLibraryProps> = ({ chatEndpoint, onClose })
                             className="w-full pl-10 pr-4 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-[#40414f] text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500 focus:border-transparent"
                         />
                     </div>
-                    <select
-                        value={filterCategory || ''}
-                        onChange={(e) => setFilterCategory(e.target.value || null)}
-                        className="px-4 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-[#40414f] text-neutral-900 dark:text-white focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-                    >
-                        <option value="">All Categories</option>
-                        {SKILL_CATEGORIES.map(cat => (
-                            <option key={cat.id} value={cat.id}>{cat.name}</option>
-                        ))}
-                    </select>
+                    {/* 42px matches the neighbouring search input until that is migrated too. */}
+                    <div className="w-56 flex-shrink-0">
+                        <SelectControl
+                            aria-label="Filter by category"
+                            value={filterCategory || ''}
+                            onChange={(e) => setFilterCategory(e.target.value || null)}
+                            style={{ height: 42 }}
+                        >
+                            <option value="">All Categories</option>
+                            {SKILL_CATEGORIES.map(cat => (
+                                <option key={cat.id} value={cat.id}>{cat.name}</option>
+                            ))}
+                        </SelectControl>
+                    </div>
                 </div>
             </div>
 

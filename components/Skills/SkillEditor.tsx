@@ -16,6 +16,7 @@ import {
     SKILL_CATEGORIES
 } from '@/types/skill';
 import { parseSkillFrontmatter } from '@/services/skillsService';
+import { SelectControl } from '@/components/NewUI/shared/FormControls';
 
 interface SkillEditorProps {
     skill?: Skill;
@@ -149,15 +150,16 @@ export const SkillEditor: FC<SkillEditorProps> = ({
                                 <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                                     Category
                                 </label>
-                                <select
+                                <SelectControl
+                                    aria-label="Category"
                                     value={category}
                                     onChange={(e) => setCategory(e.target.value)}
-                                    className="w-full p-2 border border-neutral-300 dark:border-neutral-600 rounded bg-white dark:bg-[#40414f] text-neutral-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    style={{ height: 42 }}
                                 >
                                     {SKILL_CATEGORIES.map(cat => (
                                         <option key={cat.id} value={cat.id}>{cat.name}</option>
                                     ))}
-                                </select>
+                                </SelectControl>
                             </div>
                         </div>
                     </div>
