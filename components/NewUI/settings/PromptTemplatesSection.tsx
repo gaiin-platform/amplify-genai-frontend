@@ -28,7 +28,8 @@ import HomeContext from '@/components/Home/home.context';
 import { Prompt } from '@/types/prompt';
 import { ExportFormatV4 } from '@/types/export';
 import { FolderInterface } from '@/types/folder';
-import { createEmptyPrompt, savePrompts } from '@/utils/app/prompts';
+import { savePrompts } from '@/utils/app/prompts';
+import { createTemplateDraft, upsertPrompt } from './promptTemplateDraft';
 import { startConversationWithTemplate } from '@/components/NewUI/shared/promptConversation';
 import { importData } from '@/utils/app/importExport';
 import { saveFolders } from '@/utils/app/folders';
@@ -387,14 +388,8 @@ const PromptTemplatesSection: React.FC = () => {
   };
 
   const handleCreateTemplate = () => {
-    const newPrompt = createEmptyPrompt(
-      `Template ${promptsRef.current.filter((p: Prompt) => !isAssistant(p)).length + 1}`,
-      null,
-    );
-    const updatedPrompts = [...promptsRef.current, newPrompt];
-    homeDispatch({ field: 'prompts', value: updatedPrompts });
-    savePrompts(updatedPrompts);
-    setSelectedTemplate(newPrompt);
+    // The draft lives only in component state until the user saves it in the editor.
+    setSelectedTemplate(createTemplateDraft());
     setShowModal(true);
   };
 
@@ -423,21 +418,13 @@ const PromptTemplatesSection: React.FC = () => {
   };
 
   const handleUpdatePrompt = (updated: Prompt) => {
-    homeDispatch({
-      field: 'prompts',
-      value: prompts.map((p: Prompt) => (p.id === updated.id ? updated : p)),
-    });
+    // A new template is not in the store yet; upsertPrompt adds it on its first save.
+    const next = upsertPrompt(promptsRef.current, updated);
+    homeDispatch({ field: 'prompts', value: next });
+    savePrompts(next);
   };
 
   const handleCancelModal = () => {
-    if (selectedTemplate) {
-      const existing = promptsRef.current.find((p: Prompt) => p.id === selectedTemplate.id);
-      if (existing && !existing.description && !existing.content) {
-        const updated = promptsRef.current.filter((p: Prompt) => p.id !== selectedTemplate.id);
-        homeDispatch({ field: 'prompts', value: updated });
-        savePrompts(updated);
-      }
-    }
     setShowModal(false);
     setSelectedTemplate(null);
   };
