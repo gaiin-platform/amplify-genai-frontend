@@ -8,6 +8,10 @@ interface Input {
     description?: string;
     placeholder?:string;
     disabled?: boolean;
+    /** Render a resizable multi-line <textarea> instead of a single-line input. */
+    multiline?: boolean;
+    /** Visible rows for a multiline input (default 4). */
+    rows?: number;
 }
 
 interface InputStates {
@@ -64,6 +68,20 @@ export const InputsMap: React.FC<Props> = ({ id, inputs, state, inputChanged, sp
                       <IconEyeOff size={20}/>
                     </ActionButton>
                   }
+                  {input.multiline ?
+                  <textarea
+                    disabled={input.disabled}
+                    id={`${id}-${input.key}`}
+                    className="w-full border-0 px-4 py-1 resize-y dark:bg-[#40414F] bg-gray-200 dark:text-neutral-100 text-neutral-900 focus:outline-none"
+                    placeholder={input.placeholder}
+                    rows={input.rows ?? 4}
+                    value={state[input.key]}
+                    onChange={(e) => {
+                      if (!state[input.key]) setShowKeys([...showKeys, input.key]);
+                      inputChanged(input.key, e.target.value)
+                    }}
+                  />
+                  :
                   <input
                     disabled={input.disabled}
                     id={`${id}-${input.key}`}
@@ -74,7 +92,7 @@ export const InputsMap: React.FC<Props> = ({ id, inputs, state, inputChanged, sp
                       if (!state[input.key]) setShowKeys([...showKeys, input.key]);
                       inputChanged(input.key, e.target.value)
                     }}
-                  />
+                  />}
                 </div>
                  }
 
