@@ -372,10 +372,14 @@ export async function sendChatRequestWithDocuments(endpoint: string | null, chat
                 while (true) {
                     const {value: chunk, done} = await reader.read();
                     if (done) {
-                        // Stream completed successfully
+                        // Stream completed successfully. Flush any bytes the decoder is still holding.
+                        const rest = decoder.decode();
+                        if (rest) parser.feed(rest);
                         break;
                     }
-                    parser.feed(decoder.decode(chunk));
+                    // stream: true keeps a multi-byte character that is split across network chunks
+                    // buffered until its remaining bytes arrive, instead of emitting U+FFFD.
+                    parser.feed(decoder.decode(chunk, {stream: true}));
                 }
             } catch (e) {
                 console.error('Stream error:', e);
