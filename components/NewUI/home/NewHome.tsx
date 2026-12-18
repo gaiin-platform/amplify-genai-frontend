@@ -101,7 +101,7 @@ import { isRealAssistant } from '@/components/NewUI/shared/useConversationAssist
 import { getUserDefaultModelId, USER_DEFAULT_MODEL_CHANGED_EVENT } from '@/components/NewUI/shared/userDefaultModel';
 import { getUserDefaultEffort, USER_DEFAULT_EFFORT_CHANGED_EVENT } from '@/components/NewUI/shared/userDefaultEffort';
 import { maxTokensForRequest } from '@/components/NewUI/shared/outputTokenBudget';
-import { CONVERSATION_CONNECTOR_ACTIONS_KEY, NEW_CHAT_ACTIONS_KEY } from '@/components/NewUI/shared/conversationConnectorActions';
+import { CONVERSATION_CONNECTOR_ACTIONS_KEY } from '@/components/NewUI/shared/conversationConnectorActions';
 import { getConversationChatTools, toggleManualChatTool, withConversationChatTools, type ManualChatTool } from '@/components/NewUI/shared/conversationChatTools';
 import { useChatActionSendGate } from '@/components/NewUI/shared/useChatActionSendGate';
 import { useSavedChatContext } from '@/components/NewUI/shared/useSavedChatContext';
@@ -663,12 +663,6 @@ export const NewHome: React.FC = () => {
   const [selectedActions, setSelectedActions] = useState<SelectedAction[]>([]);
   const savedContext = useSavedChatContext(page === 'chat' ? selectedConversation : null, handleUpdateSelectedConversation);
   const [actionsDialog, setActionsDialog] = useState<'browse' | 'configure' | null>(null);
-  useEffect(() => {
-    if (page === 'chat' && sessionStorage.getItem(NEW_CHAT_ACTIONS_KEY)) {
-      sessionStorage.removeItem(NEW_CHAT_ACTIONS_KEY);
-      setActionsDialog('browse');
-    }
-  }, [page, selectedConversation?.id]);
   const [draftChatTools, setDraftChatTools] = useState<ManualChatTool[]>([]);
   const draftConversation = page === 'chat' ? selectedConversation : null;
   const selectedChatTools = draftConversation ? getConversationChatTools(draftConversation) : draftChatTools;
