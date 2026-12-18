@@ -30,6 +30,7 @@ import { ExportFormatV4 } from '@/types/export';
 import { FolderInterface } from '@/types/folder';
 import { createEmptyPrompt, savePrompts } from '@/utils/app/prompts';
 import { startConversationWithTemplate } from '@/components/NewUI/shared/promptConversation';
+import { ImportButton } from '@/components/NewUI/shared/ImportButton';
 import { importData } from '@/utils/app/importExport';
 import { saveFolders } from '@/utils/app/folders';
 import { saveConversations } from '@/utils/app/conversation';
@@ -588,22 +589,15 @@ const PromptTemplatesSection: React.FC = () => {
               {filteredShared.map((csi) => {
                 const isOpening = openingKey === csi.item.key;
                 return (
-                  <button
+                  <div
                     key={csi.item.key}
-                    onClick={() => !isOpening && handleOpenSharedItem(csi)}
-                    disabled={!!openingKey}
-                    className={`
-                      w-full flex items-center gap-3 px-3 py-2.5 rounded-[8px] text-left
-                      transition-colors duration-100 focus-visible:outline-none
-                      focus-visible:ring-2 focus-visible:ring-[--text-secondary]
-                      ${openingKey ? 'opacity-60 cursor-default' : 'cursor-pointer'}
-                    `}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-[8px] transition-colors duration-100"
                     style={{ backgroundColor: isOpening ? 'var(--bg-hover)' : 'transparent' }}
                     onMouseEnter={(e) => {
-                      if (!openingKey) e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
+                      e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
                     }}
                     onMouseLeave={(e) => {
-                      e.currentTarget.style.backgroundColor = 'transparent';
+                      e.currentTarget.style.backgroundColor = isOpening ? 'var(--bg-hover)' : 'transparent';
                     }}
                   >
                     {/* Icon */}
@@ -624,20 +618,13 @@ const PromptTemplatesSection: React.FC = () => {
                       </p>
                     </div>
 
-                    {/* Open badge */}
-                    <span
-                      className="flex-shrink-0 flex items-center gap-1 h-[26px] px-3 rounded-[6px] text-[12px] font-medium"
-                      style={{
-                        background: 'var(--bg-raised)',
-                        color: isOpening ? 'var(--text-muted)' : 'var(--text-secondary)',
-                      }}
-                      aria-hidden="true"
-                    >
-                      {isOpening ? (
-                        <IconLoader2 size={12} className="motion-safe:animate-spin motion-reduce:animate-none" />
-                      ) : 'Import →'}
-                    </span>
-                  </button>
+                    <ImportButton
+                      label={`Import ${csi.item.note || 'untitled share'}`}
+                      loading={isOpening}
+                      disabled={!!openingKey}
+                      onClick={() => handleOpenSharedItem(csi)}
+                    />
+                  </div>
                 );
               })}
             </div>
