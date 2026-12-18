@@ -12,7 +12,8 @@ import {
     IconGlobe,
     IconLock,
     IconDotsVertical,
-    IconCopy
+    IconCopy,
+    IconMessagePlus
 } from '@tabler/icons-react';
 import { Skill, CreateSkillData, UpdateSkillData, SKILL_CATEGORIES } from '@/types/skill';
 import {
@@ -23,15 +24,21 @@ import {
     getPublicSkills
 } from '@/services/skillsService';
 import { SkillEditor } from './SkillEditor';
+import { getSkillUseAction, isCardClickUse, isInteractiveClickTarget } from './skillUse';
 
 interface SkillsLibraryProps {
     chatEndpoint: string;
     onClose?: () => void;
+    /**
+     * When provided, cards offer "use in new chat". The host is responsible for starting the chat
+     * (and closing any surrounding UI). Discover skills are copied to My Skills first.
+     */
+    onUseSkill?: (skill: Skill) => void;
 }
 
 type ViewMode = 'my-skills' | 'public';
 
-export const SkillsLibrary: FC<SkillsLibraryProps> = ({ chatEndpoint, onClose }) => {
+export const SkillsLibrary: FC<SkillsLibraryProps> = ({ chatEndpoint, onClose, onUseSkill }) => {
     const [skills, setSkills] = useState<Skill[]>([]);
     const [publicSkills, setPublicSkills] = useState<Skill[]>([]);
     const [loading, setLoading] = useState(true);
@@ -187,21 +194,21 @@ export const SkillsLibrary: FC<SkillsLibraryProps> = ({ chatEndpoint, onClose })
         setOpenMenuId(null);
     };
 
+    const buildPublicSkillCopy = (skill: Skill): CreateSkillData => ({
+        name: `${skill.name} (Copy)`,
+        description: skill.description,
+        content: skill.content,
+        tags: skill.tags,
+        triggerPhrases: skill.triggerPhrases,
+        priority: skill.priority,
+        category: skill.category,
+        isPublic: false
+    });
+
     const handleDuplicatePublicSkill = async (skill: Skill) => {
         setSaving(true);
         try {
-            const newSkillData: CreateSkillData = {
-                name: `${skill.name} (Copy)`,
-                description: skill.description,
-                content: skill.content,
-                tags: skill.tags,
-                triggerPhrases: skill.triggerPhrases,
-                priority: skill.priority,
-                category: skill.category,
-                isPublic: false
-            };
-
-            const response = await createSkill(chatEndpoint, newSkillData);
+            const response = await createSkill(chatEndpoint, buildPublicSkillCopy(skill));
             if (response.success) {
                 await loadSkills();
                 setViewMode('my-skills');
@@ -216,6 +223,47 @@ export const SkillsLibrary: FC<SkillsLibraryProps> = ({ chatEndpoint, onClose })
             setSaving(false);
         }
         setOpenMenuId(null);
+    };
+
+    // Starts a new chat with the skill attached. Discover skills are copied to My Skills first.
+    const handleUseSkill = async (skill: Skill) => {
+        if (!onUseSkill || saving) return;
+        const action = getSkillUseAction(skill, viewMode);
+        if (action === 'disabled') return;
+        setOpenMenuId(null);
+        if (action === 'use') {
+            onUseSkill(skill);
+            return;
+        }
+        setSaving(true);
+        try {
+            const response = await createSkill(chatEndpoint, buildPublicSkillCopy(skill));
+            if (response.success && response.data?.id) {
+                onUseSkill(response.data);
+            } else if (response.success) {
+                // Copied, but the server did not return the new skill; do not guess which one to attach.
+                await loadSkills();
+                setViewMode('my-skills');
+                alert('Skill copied to your library. Select it from My Skills to use it in a chat.');
+            } else {
+                alert(response.message || 'Failed to copy skill');
+            }
+        } catch (err) {
+            console.error('Failed to copy skill:', err);
+            alert('Failed to copy skill');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleCardClick = (e: React.MouseEvent, skill: Skill) => {
+        if (!onUseSkill || !isCardClickUse(getSkillUseAction(skill, viewMode))) return;
+        if (isInteractiveClickTarget(e.target)) return;
+        // An open ⋮ menu is dismissed by this same click; don't also navigate away.
+        if (openMenuId !== null) return;
+        // Let people select/copy text from a card without starting a chat.
+        if (window.getSelection()?.toString()) return;
+        handleUseSkill(skill);
     };
 
     if (showEditor) {
@@ -350,12 +398,15 @@ export const SkillsLibrary: FC<SkillsLibraryProps> = ({ chatEndpoint, onClose })
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {filteredSkills.map(skill => (
+                        {filteredSkills.map(skill => {
+                          const useAction = getSkillUseAction(skill, viewMode);
+                          return (
                             <div
                                 key={skill.id}
+                                onClick={(e) => handleCardClick(e, skill)}
                                 className={`bg-neutral-50 dark:bg-[#40414f] rounded-lg border border-neutral-200 dark:border-neutral-600 p-4 hover:shadow-md transition-shadow ${
                                     !skill.isEnabled && viewMode === 'my-skills' ? 'opacity-60' : ''
-                                }`}
+                                } ${onUseSkill && isCardClickUse(useAction) ? 'cursor-pointer' : ''}`}
                             >
                                 <div className="flex items-start justify-between mb-2">
                                     <div className="flex items-center gap-2">
@@ -469,8 +520,29 @@ export const SkillsLibrary: FC<SkillsLibraryProps> = ({ chatEndpoint, onClose })
                                         )}
                                     </div>
                                 )}
+
+                                {onUseSkill && (
+                                    <div className="mt-3">
+                                        {useAction === 'disabled' ? (
+                                            <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                                                Disabled. Enable it from the menu to use it in a chat.
+                                            </p>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleUseSkill(skill)}
+                                                disabled={saving}
+                                                className="flex items-center gap-1.5 text-sm text-purple-500 hover:text-purple-600 disabled:opacity-50"
+                                            >
+                                                <IconMessagePlus size={16} />
+                                                {useAction === 'copy-then-use' ? 'Copy & use in new chat' : 'Use in new chat'}
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
                             </div>
-                        ))}
+                          );
+                        })}
                     </div>
                 )}
             </div>
