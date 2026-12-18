@@ -16,6 +16,12 @@ export interface InfoTooltipProps {
   ariaLabel?: string;
   /** Maximum tooltip width in pixels. */
   maxWidth?: number;
+  /**
+   * Element to render the tooltip into instead of `document.body`. Required
+   * inside a modal `<dialog>` opened with `showModal()`: it lives in the
+   * browser top layer, so a tooltip portaled to `document.body` renders behind it.
+   */
+  portalRoot?: HTMLElement | null;
 }
 
 /** Small, reusable information affordance for concise supplementary help. */
@@ -23,6 +29,7 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
   text,
   ariaLabel = 'More information',
   maxWidth = 280,
+  portalRoot,
 }) => {
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
@@ -60,7 +67,7 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
         <IconInfoCircle size={15} aria-hidden="true" />
       </button>
       {isOpen && (
-        <FloatingPortal>
+        <FloatingPortal root={portalRoot}>
           <div
             ref={refs.setFloating}
             id={tooltipId}

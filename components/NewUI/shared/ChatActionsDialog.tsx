@@ -1,9 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   IconArrowLeft,
   IconCheck,
-  IconInfoCircle,
   IconListDetails,
   IconPencil,
   IconPlus,
@@ -29,6 +28,7 @@ import {
   summarizeAbilities,
   unavailableAbilities,
 } from './actionSetAbilities';
+import { InfoTooltip } from './InfoTooltip';
 import { integrationIcon } from './integrationIcon';
 import { useIntegrationConnections } from './useIntegrationConnections';
 
@@ -90,8 +90,13 @@ function OpParameters({ op, item, onChange }: { op: OpDef; item?: ActionItem; on
 
 export function ChatActionsDialog({ selectedActions, onActionsChange, onClose, configureSelected, allowActionSets }: Props) {
   const id = useId();
-  const infoId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useRef<HTMLDialogElement | null>(null);
+  // Held in state so InfoTooltip can portal into the top-layer <dialog> (body would render behind it).
+  const [dialogEl, setDialogEl] = useState<HTMLDialogElement | null>(null);
+  const setDialogRef = useCallback((element: HTMLDialogElement | null) => {
+    dialog.current = element;
+    setDialogEl(element);
+  }, []);
   const { connected, loading: loadingConnections } = useIntegrationConnections();
   const [ops, setOps] = useState<OpDef[]>();
   const [sets, setSets] = useState<ActionSet[]>([]);
@@ -100,7 +105,6 @@ export function ChatActionsDialog({ selectedActions, onActionsChange, onClose, c
   const [draft, setDraft] = useState<Draft>();
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<string>();
-  const [showInfo, setShowInfo] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState('');
 
@@ -332,7 +336,7 @@ export function ChatActionsDialog({ selectedActions, onActionsChange, onClose, c
 
   return createPortal(
     <dialog
-      ref={dialog}
+      ref={setDialogRef}
       aria-labelledby={id}
       data-new-ui-shell="true"
       onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
@@ -345,21 +349,11 @@ export function ChatActionsDialog({ selectedActions, onActionsChange, onClose, c
               onClick={() => { setDraft(undefined); setQuery(''); }}><IconArrowLeft size={17} /></button>
           )}
           <h2 id={id} className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{title}</h2>
-          <button type="button" className={iconButtonClass} aria-label="What is an action set?"
-            aria-expanded={showInfo} aria-controls={infoId} onClick={() => setShowInfo(!showInfo)}
-            style={showInfo ? { color: 'var(--text-primary)', background: 'var(--bg-hover)' } : undefined}>
-            <IconInfoCircle size={17} />
-          </button>
+          <InfoTooltip text={ACTION_SET_INFO} ariaLabel="What is an action set?" portalRoot={dialogEl} />
           <button type="button" onClick={onClose} disabled={busy} aria-label="Close action sets" className={iconButtonClass}><IconX size={17} /></button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <fieldset disabled={busy} className="min-w-0 space-y-5 p-4">
-            {showInfo && (
-              <div id={infoId} className="flex items-start gap-2.5 rounded-lg border border-[--border-subtle] bg-[--bg-app] p-3 text-[13px] leading-5 text-[--text-secondary]">
-                <IconInfoCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-[--text-muted]" />
-                <p className="m-0">{ACTION_SET_INFO}</p>
-              </div>
-            )}
             {!ops && (loadingError ? (
               <div role="alert" className="text-[13px]">
                 {loadingError} <button type="button" className={buttonClass} onClick={() => { setLoadingError(''); setAttempt(attempt + 1); }}>Retry</button>
