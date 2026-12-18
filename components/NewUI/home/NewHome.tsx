@@ -410,9 +410,16 @@ export const NewHome: React.FC = () => {
     setUIAttachments((prev) =>
       prev.map((a) =>
         a.id === doc.id
-          ? { ...a, progress: fraction, status: fraction >= 1 ? 'ready' : 'uploading' }
+          ? { ...a, progress: fraction, status: fraction >= 1 ? 'ready' : 'uploading', stage: 'uploading' as const }
           : a,
       ),
+    );
+  }, []);
+
+  // The PUT finished; the backend is processing the file. Readiness still comes from progress 100.
+  const handleUploadStage = useCallback((doc: AttachedDocument, stage: 'processing') => {
+    setUIAttachments((prev) =>
+      prev.map((a) => (a.id === doc.id && a.status === 'uploading' ? { ...a, stage, progress: undefined } : a)),
     );
   }, []);
 
@@ -593,9 +600,9 @@ export const NewHome: React.FC = () => {
     handleFile(
       file, wrappedAdd, handleUploadProgress, handleSetKey, handleSetMetadata,
       () => {}, featureFlags.uploadDocuments ?? false, undefined, false, {}, [],
-      undefined, handleUploadFailed,
+      undefined, handleUploadFailed, handleUploadStage,
     );
-  }, [addDocument, handleUploadProgress, handleSetKey, handleSetMetadata, handleUploadFailed, featureFlags.uploadDocuments]);
+  }, [addDocument, handleUploadProgress, handleSetKey, handleSetMetadata, handleUploadFailed, handleUploadStage, featureFlags.uploadDocuments]);
 
   /** Retry a failed upload: drop the failed card and re-submit the original file. */
   const handleRetryAttachment = (id: string) => {
