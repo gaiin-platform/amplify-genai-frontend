@@ -5282,9 +5282,12 @@
   grid-template-columns: minmax(var(--nui-chat-min, 480px), 1fr) var(--nui-panel-w, 50%) !important;
 }
 
-/* Kill Artifacts.tsx's dynamicWidth inline style — the grid track owns the width. */
+/* Kill Artifacts.tsx's dynamicWidth inline style — the grid track owns the width.
+   Also kill its inline `transition: width`: leaving fullscreen (100vw → grid track) would otherwise
+   animate the panel width, and the header/composer insets follow that width every frame. */
 [data-new-ui="true"] #artifactsTab {
   width: 100% !important;
+  transition: none !important;
 }
 
 /* ─── 16a. Artifact splitter handle ──────────────────────────────────────────

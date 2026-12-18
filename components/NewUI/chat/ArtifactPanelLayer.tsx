@@ -58,6 +58,7 @@ import { resolveNUIType, sniffContentType } from '@/types/artifacts';
 
 import HomeContext from '@/components/Home/home.context';
 import { useTrack } from '@/components/NewUI/shared/UiAnalytics';
+import { ARTIFACT_FULLSCREEN_ATTR, readArtifactPanelWidth } from './artifactPanelWidth';
 
 import { ArtifactExportMenu } from '@/components/NewUI/shared/ArtifactExportMenu';
 import { renameArtifactInConversation } from '@/components/NewUI/shared/artifactLibraryModel';
@@ -169,10 +170,10 @@ export const ArtifactPanelLayer: React.FC<Props> = ({ shellRef }) => {
     const measurePanel = () => {
       const panel = document.getElementById('artifactsTab');
       if (!panel || !shellRef.current) return;
-      shellRef.current.style.setProperty(
-        '--nui-artifact-panel-w',
-        `${panel.offsetWidth}px`,
-      );
+      // Keep the last split-layout value while fullscreen (null); see readArtifactPanelWidth.
+      const width = readArtifactPanelWidth(panel);
+      if (width === null) return;
+      shellRef.current.style.setProperty('--nui-artifact-panel-w', `${width}px`);
     };
 
     const raf = requestAnimationFrame(() => {
@@ -238,9 +239,9 @@ export const ArtifactPanelLayer: React.FC<Props> = ({ shellRef }) => {
     const panel = document.getElementById('artifactsTab');
     if (!panel) return;
     if (isFullscreen) {
-      panel.setAttribute('data-artifact-fullscreen', 'true');
+      panel.setAttribute(ARTIFACT_FULLSCREEN_ATTR, 'true');
     } else {
-      panel.removeAttribute('data-artifact-fullscreen');
+      panel.removeAttribute(ARTIFACT_FULLSCREEN_ATTR);
     }
   }, [isFullscreen]);
 
