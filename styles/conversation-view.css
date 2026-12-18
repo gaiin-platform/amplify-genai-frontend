@@ -4352,6 +4352,20 @@
  }
 }
 
+/* Essential "in progress" indicators are slowed, not frozen: the blanket rule above would leave a
+   spinner as a static arc (one 0.01ms iteration), which reads as hung. Same intent as
+   `.nui-generating-spinner` in globals.css, which that blanket overrode. Mark an element with
+   data-nui-essential-motion to opt in. Higher specificity than the blanket, so order is irrelevant. */
+@media (prefers-reduced-motion: reduce) {
+  [data-new-ui="true"] [data-nui-essential-motion],
+  [data-new-ui-shell="true"] [data-nui-essential-motion],
+  [data-new-ui="true"] .nui-generating-spinner,
+  [data-new-ui-shell="true"] .nui-generating-spinner {
+    animation-duration: 3s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+
 /* ─────────────────────────────────────────────────────────────────────────────
    Sources disclosure — NewUISourcesLayer
    (chat-pane-migration-spec.md Sources redesign)

@@ -343,7 +343,10 @@ const ChatContentBlock: React.FC<Props> = (
                         // history), so it never shows as a raw code block regardless of when
                         // featureFlags loads.  Generation is still guarded inside the component
                         // (message.data.artifactStatus check) so history never re-triggers.
-                        return (<AutoArtifactsBlock content={String(children)} ready={!messageIsStreaming} message={message}/>);
+                        // The explicit key keeps the card mounted while the request streams in (see
+                        // useStableCodeRenderer); without it the card remounts on every token and its
+                        // spinner/shimmer restart at frame 0. AutoArtifactsBlock reacts to `ready` flipping.
+                        return (<AutoArtifactsBlock key="autoArtifacts" content={String(children)} ready={!messageIsStreaming} message={message}/>);
                     case 'assistant':
                         return (<AssistantBlock definition={String(children)}/>);
                     case 'toggle':
