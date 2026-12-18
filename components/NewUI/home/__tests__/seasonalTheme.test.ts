@@ -14,10 +14,10 @@ describe('activeSeasonalTheme', () => {
   });
 
   it('only turns on for an explicit true', () => {
-    expect(activeSeasonalTheme({ thanksgiving: false, halloween: false, christmas: false }, nov)).toBeNull();
+    expect(activeSeasonalTheme({ thanksgiving: false, halloween: false, holidays: false }, nov)).toBeNull();
     expect(activeSeasonalTheme({ thanksgiving: true }, oct)).toBe('thanksgiving');
     expect(activeSeasonalTheme({ halloween: true }, nov)).toBe('halloween');
-    expect(activeSeasonalTheme({ christmas: true }, oct)).toBe('christmas');
+    expect(activeSeasonalTheme({ holidays: true }, oct)).toBe('holidays');
   });
 
   it('never shows two: the theme in its own month wins, else the earliest holiday', () => {
@@ -27,16 +27,22 @@ describe('activeSeasonalTheme', () => {
     expect(activeSeasonalTheme(both, dec)).toBe('halloween');
   });
 
-  it('prefers Christmas in December when other seasonal flags are left on', () => {
-    expect(activeSeasonalTheme({ thanksgiving: true, christmas: true }, dec)).toBe('christmas');
-    expect(activeSeasonalTheme({ halloween: true, christmas: true }, dec)).toBe('christmas');
-    expect(activeSeasonalTheme({ halloween: true, thanksgiving: true, christmas: true }, dec)).toBe('christmas');
+  it('prefers the winter holidays in December when other seasonal flags are left on', () => {
+    expect(activeSeasonalTheme({ thanksgiving: true, holidays: true }, dec)).toBe('holidays');
+    expect(activeSeasonalTheme({ halloween: true, holidays: true }, dec)).toBe('holidays');
+    expect(activeSeasonalTheme({ halloween: true, thanksgiving: true, holidays: true }, dec)).toBe('holidays');
+  });
+
+  it('still honours the previous flag key until it is renamed', () => {
+    expect(activeSeasonalTheme({ christmas: true }, dec)).toBe('holidays');
+    expect(activeSeasonalTheme({ christmas: false }, dec)).toBeNull();
+    expect(activeSeasonalTheme({ halloween: true, christmas: true }, dec)).toBe('holidays');
   });
 
   it('hands back to the earlier holiday outside December', () => {
-    expect(activeSeasonalTheme({ thanksgiving: true, christmas: true }, nov)).toBe('thanksgiving');
-    expect(activeSeasonalTheme({ halloween: true, christmas: true }, oct)).toBe('halloween');
-    const all = { halloween: true, thanksgiving: true, christmas: true };
+    expect(activeSeasonalTheme({ thanksgiving: true, holidays: true }, nov)).toBe('thanksgiving');
+    expect(activeSeasonalTheme({ halloween: true, holidays: true }, oct)).toBe('halloween');
+    const all = { halloween: true, thanksgiving: true, holidays: true };
     expect(activeSeasonalTheme(all, oct)).toBe('halloween');
     expect(activeSeasonalTheme(all, nov)).toBe('thanksgiving');
     expect(activeSeasonalTheme(all, jan)).toBe('halloween');

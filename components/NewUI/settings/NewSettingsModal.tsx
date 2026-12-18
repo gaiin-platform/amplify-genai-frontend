@@ -65,7 +65,7 @@ import { getUserWebSearchEnabled, setUserWebSearchEnabled, WEB_SEARCH_LEVEL3_INF
 import { getDeploymentFeatureAvailability } from '@/components/NewUI/shared/deploymentFeaturePolicy';
 import { ToggleSwitch } from '@/components/NewUI/shared/ToggleSwitch';
 import { activeSeasonalTheme } from '@/components/NewUI/home/seasonalTheme';
-import { CHRISTMAS_CONTROLS, HALLOWEEN_CONTROLS, THANKSGIVING_CONTROLS } from '@/components/NewUI/home/seasonalControlsConfig';
+import { HALLOWEEN_CONTROLS, THANKSGIVING_CONTROLS, HOLIDAYS_CONTROLS } from '@/components/NewUI/home/seasonalControlsConfig';
 import { useTrack } from '@/components/NewUI/shared/UiAnalytics';
 import {
   NewUILoadingStatus,
@@ -240,8 +240,8 @@ const GeneralSection: FC = () => {
       ? HALLOWEEN_CONTROLS
       : seasonalTheme === 'thanksgiving'
         ? THANKSGIVING_CONTROLS
-        : seasonalTheme === 'christmas'
-          ? CHRISTMAS_CONTROLS
+        : seasonalTheme === 'holidays'
+          ? HOLIDAYS_CONTROLS
           : null;
   const [seasonalThemeEnabled, setSeasonalThemeEnabled] = useState(true);
   const [seasonalSendEnabled, setSeasonalSendEnabled] = useState(true);
@@ -929,7 +929,7 @@ const GeneralSection: FC = () => {
           </div>
         )}
 
-        {/* Seasonal effects rows (Halloween / Thanksgiving / Christmas) */}
+        {/* Seasonal effects rows (Halloween / Thanksgiving / winter holidays) */}
         {seasonalConfig && (
           <>
             {[
