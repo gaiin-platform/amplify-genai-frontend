@@ -2,12 +2,27 @@ import { FC, useEffect, useRef, useState } from "react";
 import {  Amplify_Groups, AmplifyGroupSelect, camelToTitleCase, titleLabel, UserAction } from "../AdminUI";
 import { AdminConfigTypes, DefaultModelsConfig, FeatureFlagConfig, ModelProviders, SupportedModel, SupportedModelsConfig} from "@/types/admin";
 import { InfoBox } from "@/components/ReusableComponents/InfoBox";
-import { IconCheck, IconPlus, IconX, IconEdit, IconTrash, IconEye, IconEyeOff } from "@tabler/icons-react";
+import { IconCheck, IconPlus, IconX, IconEdit, IconTrash, IconEye, IconEyeOff, IconArrowUp, IconArrowDown, IconArrowsSort, IconArrowsMaximize, IconArrowsMinimize } from "@tabler/icons-react";
 import Search from "@/components/Search";
 import InputsMap from "@/components/ReusableComponents/InputMap";
 import ActionButton from "@/components/ReusableComponents/ActionButton";
 import toast from "react-hot-toast";
 import { capitalize } from "@/utils/app/data";
+import { ModelPricingSection, CostUnitToggle, CostKey } from "./ModelPricingSection";
+import { ModelTemplatePicker } from "./ModelTemplatePicker";
+import {
+    buildModelFromTemplate,
+    CostUnit,
+    COST_UNIT_LABELS,
+    DEFAULT_COST_UNIT,
+    DEFAULT_MODEL_SORT,
+    formatCostForTable,
+    hasEditsBeyondIdentity,
+    ModelSortKey,
+    ModelSortState,
+    nextSortState,
+    sortModels,
+} from "./supportedModelsUtils";
 
 
 interface Props {
@@ -39,6 +54,10 @@ export const SupportedModelsTab: FC<Props> = ({availableModels, setAvailableMode
     const [modelsSearchTerm, setModelsSearchTerm] = useState<string>(''); 
     const [showModelsSearch, setShowModelsSearch] = useState<boolean>(true); 
     const [hideUncheckedModels, setHideUncheckedModels] = useState<boolean>(false);
+    const [modelSort, setModelSort] = useState<ModelSortState>(DEFAULT_MODEL_SORT);  // kept across edits/saves
+    const [costUnit, setCostUnit] = useState<CostUnit>(DEFAULT_COST_UNIT);  // display only, costs are stored per 1K
+    // "Start from existing model" selection while adding; baseline is the form as the template left it
+    const [template, setTemplate] = useState<{ id: string, baseline: SupportedModel } | null>(null);
 
 
     const handleUpdateSupportedModels = (updatedModels: SupportedModelsConfig) => {
@@ -98,12 +117,43 @@ export const SupportedModelsTab: FC<Props> = ({availableModels, setAvailableMode
                 alert("Required fields missing: Please provide ID, name, and provider. If the model is available, include input context window and output token limit. Ensure all required data is set and try again.");
                     return;
                 }
+                // saving under an existing id would silently overwrite that model (e.g. the template's source)
+                if (availableModels[newModel.id]) {
+                    alert(`A model with the ID "${newModel.id}" already exists. Please choose a different ID.`);
+                    return;
+                }
             }
             handleUpdateSupportedModels({...availableModels, [newModel.id]: newModel});
         }
     }
     
        
+    // true when the admin changed anything (other than id/name) since the form was blank or last loaded from a template
+    const hasUnsavedTemplateEdits = () => {
+        if (!isAddingAvailModel) return false;
+        const baseline = template?.baseline ?? emptySupportedModel();
+        return hasEditsBeyondIdentity(isAddingAvailModel.model, baseline);
+    }
+
+    const confirmDiscardEdits = () =>
+        !hasUnsavedTemplateEdits() ||
+        window.confirm("You have edited fields in this form. Replacing them will discard those edits. Continue?");
+
+    const handleSelectTemplate = (sourceId: string) => {
+        const source = availableModels[sourceId];
+        if (!isAddingAvailModel || !source || !confirmDiscardEdits()) return;
+        const next = buildModelFromTemplate(source, emptySupportedModel(), isAddingAvailModel.model);
+        setIsAddingAvailModel({...isAddingAvailModel, model: next});
+        setTemplate({ id: sourceId, baseline: next });
+    }
+
+    const handleClearTemplate = () => {
+        if (!isAddingAvailModel || !confirmDiscardEdits()) return;
+        const { id, name } = isAddingAvailModel.model;
+        setIsAddingAvailModel({...isAddingAvailModel, model: {...emptySupportedModel(), id, name}});
+        setTemplate(null);
+    }
+
     const modelActiveCheck = (key: string, isActive: boolean, title: string) => 
         isAddingAvailModel ? 
         <button title={title} id={key}
@@ -143,6 +193,7 @@ export const SupportedModelsTab: FC<Props> = ({availableModels, setAvailableMode
                 disabled={isAddingAvailModel !== null}
                 className={`ml-1 mt-3 flex-shrink-0 items-center gap-3 rounded-md border border-neutral-300 dark:border-white/20 px-2 transition-colors duration-200  ${ isAddingAvailModel ? "" : " cursor-pointer hover:bg-neutral-200 dark:hover:bg-gray-500/10" }`}
                 onClick={() => {
+                    setTemplate(null);
                     setIsAddingAvailModel({ model: emptySupportedModel(), action: 'Adding'});
                 }
                 }
@@ -160,6 +211,7 @@ export const SupportedModelsTab: FC<Props> = ({availableModels, setAvailableMode
                 }}
                 onCancel={() => {
                     setIsAddingAvailModel(null);
+                    setTemplate(null);
                 }}
             />
             
@@ -197,13 +249,24 @@ export const SupportedModelsTab: FC<Props> = ({availableModels, setAvailableMode
 
                     <div className="flex flex-row gap-6 mb-4 w-full"> 
                         <div className="flex-grow">
+                            {isAddingAvailModel.action === 'Adding' &&
+                            <div className="mt-2">
+                                <ModelTemplatePicker
+                                    models={Object.values(availableModels)}
+                                    selectedId={template?.id ?? ''}
+                                    onSelect={handleSelectTemplate}
+                                    onClear={handleClearTemplate}
+                                />
+                            </div>}
                             <InputsMap
                             id = {AdminConfigTypes.AVAILABLE_MODELS}
                             inputs={ [ {label: 'Model ID', key: 'id', placeholder: 'Model ID', disabled: isAddingAvailModel.model.isBuiltIn},
                                         {label: 'Name', key: 'name', placeholder: 'Model Name'},
-                                        {label: "Description", key: 'description', placeholder: 'Description Displayed to the User'},
+                                        {label: "Description", key: 'description', placeholder: 'Description Displayed to the User',
+                                         multiline: true, rows: 4},
                                         {label: 'System Prompt', key: 'systemPrompt', placeholder: 'Additional System Prompt', 
-                                         description: "This will be appended to the system prompt as an additional set of instructions." 
+                                         description: "This will be appended to the system prompt as an additional set of instructions.",
+                                         multiline: true, rows: 8
                                         },
                                     ]}
                             state = {{id : isAddingAvailModel.model.id, 
@@ -248,20 +311,18 @@ export const SupportedModelsTab: FC<Props> = ({availableModels, setAvailableMode
                             {modelNumberInputs('inputContextWindow', isAddingAvailModel.model.inputContextWindow, 1000, true,
                                     "Models Conversation Input Token Context Window" )}
 
-                            {modelNumberInputs('inputTokenCost', isAddingAvailModel.model.inputTokenCost, .0001, false,
-                                    "Models Input Token Cost/1k" )}
-
                             {modelNumberInputs('outputTokenLimit', isAddingAvailModel.model.outputTokenLimit, 1000, true, 
                                 "Output Token Limit Set By Models Provider" )}
 
-                            {modelNumberInputs('outputTokenCost', isAddingAvailModel.model.outputTokenCost, .0001, false,
-                                    "Models Output Token Cost/1k" )}
-
-                            {modelNumberInputs('inputCachedTokenCost', isAddingAvailModel.model.inputCachedTokenCost, .0001, false,
-                                    "Models Input Read Cached Token Cost/1k" )}
-
-                            {modelNumberInputs('inputWriteCachedTokenCost', isAddingAvailModel.model.inputWriteCachedTokenCost, .0001, false,
-                                    "Models Input Write Cached Token Cost/1k" )}
+                            <ModelPricingSection
+                                values={isAddingAvailModel.model}
+                                unit={costUnit}
+                                onUnitChange={setCostUnit}
+                                onCostChange={(key: CostKey, perK: number) => {
+                                    const updated = {...isAddingAvailModel.model, [key]: perK};
+                                    setIsAddingAvailModel({...isAddingAvailModel, model: updated});
+                                }}
+                            />
 
                             {modelActiveCheck('supportsSystemPrompts', isAddingAvailModel.model.supportsSystemPrompts, "Model Supports System Prompts" )}
                             {modelActiveCheck('supportsImageGeneration', isAddingAvailModel.model.supportsImageGeneration, "Model Supports Image Generation" )}
@@ -364,32 +425,45 @@ export const SupportedModelsTab: FC<Props> = ({availableModels, setAvailableMode
                         
                     </div>
 
-                    <table id="supportedModelsTable" className="mt-4 border-collapse w-full" >
+                    <div className="mt-4 flex flex-row items-center justify-end gap-2 text-xs text-neutral-600 dark:text-neutral-300">
+                        Cost columns shown
+                        <CostUnitToggle unit={costUnit} onChange={setCostUnit} />
+                    </div>
+
+                    <table id="supportedModelsTable" className="mt-2 border-collapse w-full" >
                         <thead>
                         <tr className="gradient-header text-sm">
-                            {['Name', 'ID',  'Provider', 'Available', 'Supports Images', 'Supports Reasoning',
-                                "Supports Image Generation", "Support Video", 'Supports System Prompts', 'Additional System Prompt',
-                                'Description', 'Input Context Window', 'Output Token Limit', 
-                                'Input Token Cost / 1k', 'Output Token Cost / 1k', 'Input Read Cached Token Cost / 1k', 
-                                'Input Write Cached Token Cost / 1k', 'Available to User via Amplify Group Membership',
-                            ].map((title, i) => (
+                            {modelTableColumns(costUnit).map(({title, sortKey}, i) => {
+                            const isActive = !!sortKey && modelSort.key === sortKey;
+                            return (
                             <th id={title} key={i}
+                                aria-sort={isActive ? (modelSort.direction === 'asc' ? 'ascending' : 'descending') : (sortKey ? 'none' : undefined)}
                                 className="text-[0.75rem] px-1 text-center border border-gray-500 text-neutral-600 dark:text-neutral-300" >
-                                {title}
+                                {sortKey ?
+                                <button type="button"
+                                    title={`Sort by ${title}`}
+                                    data-sort-key={sortKey}
+                                    className={`inline-flex items-center justify-center gap-1 w-full hover:text-neutral-900 dark:hover:text-white ${isActive ? 'font-bold text-neutral-900 dark:text-white' : ''}`}
+                                    onClick={() => setModelSort(nextSortState(modelSort, sortKey))}>
+                                    {title}
+                                    {isActive ? (modelSort.direction === 'asc' ? <IconArrowUp size={12} data-sort-indicator="asc"/> 
+                                                                               : <IconArrowDown size={12} data-sort-indicator="desc"/>)
+                                              : <IconArrowsSort size={12} className="opacity-40"/>}
+                                </button>
+                                : title}
                             </th>
-                            ))}
+                            );})}
                                 
                         </tr>
                         </thead>
                         <tbody>
-                        {Object.values(availableModels)
+                        {sortModels(Object.values(availableModels)
                                 .filter((availModel: SupportedModel) => 
                                 (isAddingAvailModel?.model.id !== availModel.id) && 
                                 (modelsSearchTerm ? availModel.name.toLowerCase()
                                                     .includes(modelsSearchTerm) : true))
                                 .filter((availModel: SupportedModel) => 
-                                    hideUncheckedModels ? availModel.isAvailable : true)
-                                .sort((a, b) => a.name.localeCompare(b.name))
+                                    hideUncheckedModels ? availModel.isAvailable : true), modelSort)
                                 .map((availModel: SupportedModel) => 
                             <tr key={availModel.id}  className={`text-xs ${hoveredModelIcons === availModel.id ? 'hover:bg-gray-200 dark:hover:bg-[#40414f]' : ''}`}
                                 onMouseEnter={() => setHoveredAvailModel(availModel.id)}
@@ -462,14 +536,8 @@ export const SupportedModelsTab: FC<Props> = ({availableModels, setAvailableMode
                                 {["systemPrompt", "description"].map((s:string) => 
                                     <td className="border border-neutral-500 text-center" key={s}>
                                         {availModel[s as keyof SupportedModel] ?
-                                        <div className=" flex justify-center break-words overflow-y-auto w-[200px]" >  
-                                            <textarea
-                                            className="w-full rounded-r border border-neutral-500 px-1 bg-transparent dark:text-neutral-100 text-neutral-900 shadow focus:outline-none dark:border-neutral-800 dark:border-opacity-50"
-                                            value={availModel[s as keyof SupportedModel] as string}
-                                            disabled={true}
-                                            rows={2} 
-                                            /> 
-                                        </div>: 'N/A'}
+                                        <ExpandableText text={availModel[s as keyof SupportedModel] as string}/>
+                                        : 'N/A'}
                                     </td>
                                 )}
 
@@ -482,8 +550,9 @@ export const SupportedModelsTab: FC<Props> = ({availableModels, setAvailableMode
 
                                 {["inputTokenCost", "outputTokenCost", "inputCachedTokenCost", "inputWriteCachedTokenCost"].map((s: string) => 
                                     <td className="border border-neutral-500 p-2 w-[85px]"  key={s}>
-                                        <div className="flex justify-center">  
-                                            ${availModel[s as keyof SupportedModel]} </div>
+                                        <div className="flex justify-center" 
+                                             title={`Stored as $${availModel[s as keyof SupportedModel]} per 1K tokens`}>  
+                                            {formatCostForTable(availModel[s as keyof SupportedModel] as number, costUnit)} </div>
                                     </td>
                                 )}
 
@@ -542,6 +611,56 @@ export const SupportedModelsTab: FC<Props> = ({availableModels, setAvailableMode
 }
 
 
+
+
+// Table columns; a sortKey makes the header clickable
+const modelTableColumns = (unit: CostUnit): { title: string, sortKey?: ModelSortKey }[] => {
+    const u = COST_UNIT_LABELS[unit];
+    return [
+        { title: 'Name', sortKey: 'name' },
+        { title: 'ID', sortKey: 'id' },
+        { title: 'Provider', sortKey: 'provider' },
+        { title: 'Available', sortKey: 'isAvailable' },
+        { title: 'Supports Images', sortKey: 'supportsImages' },
+        { title: 'Supports Reasoning', sortKey: 'supportsReasoning' },
+        { title: 'Supports Image Generation', sortKey: 'supportsImageGeneration' },
+        { title: 'Support Video', sortKey: 'supportsVideo' },
+        { title: 'Supports System Prompts', sortKey: 'supportsSystemPrompts' },
+        { title: 'Additional System Prompt' },
+        { title: 'Description' },
+        { title: 'Input Context Window', sortKey: 'inputContextWindow' },
+        { title: 'Output Token Limit', sortKey: 'outputTokenLimit' },
+        { title: `Input Token Cost / ${u}`, sortKey: 'inputTokenCost' },
+        { title: `Output Token Cost / ${u}`, sortKey: 'outputTokenCost' },
+        { title: `Input Read Cached Token Cost / ${u}`, sortKey: 'inputCachedTokenCost' },
+        { title: `Input Write Cached Token Cost / ${u}`, sortKey: 'inputWriteCachedTokenCost' },
+        { title: 'Available to User via Amplify Group Membership' },
+    ];
+}
+
+// Read-only text cell that can be expanded to read the whole description / system prompt
+const ExpandableText: FC<{ text: string }> = ({ text }) => {
+    const [expanded, setExpanded] = useState(false);
+    return (
+        <div className="relative flex justify-center break-words w-full" style={{ width: expanded ? 380 : 200 }}>
+            <textarea
+                className={`w-full rounded-r border border-neutral-500 px-1 bg-transparent dark:text-neutral-100 text-neutral-900 shadow focus:outline-none dark:border-neutral-800 dark:border-opacity-50 ${expanded ? 'resize-y' : 'resize-none'}`}
+                value={text}
+                readOnly
+                rows={expanded ? 10 : 2}
+                title={expanded ? undefined : text}
+            />
+            <button type="button"
+                title={expanded ? "Collapse" : "View full text"}
+                aria-label={expanded ? "Collapse text" : "View full text"}
+                aria-expanded={expanded}
+                className="absolute top-0 right-0 m-0.5 rounded p-0.5 text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white bg-gray-100/80 dark:bg-[#2b2c36]/80"
+                onClick={() => setExpanded(!expanded)}>
+                {expanded ? <IconArrowsMinimize size={14}/> : <IconArrowsMaximize size={14}/>}
+            </button>
+        </div>
+    );
+}
 
 
 interface SelectProps {
