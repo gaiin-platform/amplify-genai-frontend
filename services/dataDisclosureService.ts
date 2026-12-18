@@ -44,3 +44,34 @@ export const uploadDataDisclosure = async (data: any) => {
     };
     return await doRequestOp(op);
 }
+
+export interface DataDisclosureContent {
+    url: string | null;
+    html: string | null;
+}
+
+export interface DataDisclosureStatus {
+    accepted: boolean;
+    /** The latest agreement; only fetched when the user has not accepted. */
+    disclosure: DataDisclosureContent | null;
+}
+
+/** Whether the user accepted the latest agreement and, if not, the agreement to show. Throws on failure. */
+export const fetchDataDisclosureStatus = async (): Promise<DataDisclosureStatus> => {
+    const decision = await checkDataDisclosureDecision();
+    const accepted = !!JSON.parse(decision.body).acceptedDataDisclosure;
+    if (accepted) return { accepted, disclosure: null };
+    const latest = JSON.parse((await getLatestDataDisclosure()).body);
+    return { accepted, disclosure: { url: latest.pdf_pre_signed_url ?? null, html: latest.html_content ?? null } };
+};
+
+/** Records acceptance; resolves true only when the save succeeded. */
+export const acceptDataDisclosure = async (): Promise<boolean> => {
+    try {
+        const result: any = await saveDataDisclosureDecision(true);
+        if (!result || result.success === false) return false;
+        return result.statusCode === undefined || result.statusCode < 300;
+    } catch {
+        return false;
+    }
+};

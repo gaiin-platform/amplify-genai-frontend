@@ -39,6 +39,7 @@ import {
     getRelevantMemories,
     buildMemoryContextPrompt
 } from '@/utils/app/memory';
+import { appendAssistantDisclaimer } from '@/utils/app/assistantDisclaimer';
 import { handleAgentRun, handleAgentRunResult, isWaitingForAgentResponse } from '@/utils/app/agent';
 import { lzwCompress } from '@/utils/app/lzwCompression';
 import { resolveContextString, messagesToCached } from '@/utils/app/contextConversations';
@@ -1751,8 +1752,7 @@ export function useSendService() {
                                 updatedConversation.messages.map((message, index) => {
                                     if (index === updatedConversation.messages.length - 1) {
                                         const disclaimer = message.data.state.currentAssistantDisclaimer;
-                                        let astMsg = updatedText;
-                                        if (disclaimer) astMsg += "\n\n" + disclaimer;
+                                        const astMsg = appendAssistantDisclaimer(updatedText, disclaimer);
                                         if (reasoningText) message.data.state.reasoning = lzwCompress(reasoningText);
 
                                         return {
