@@ -38,7 +38,7 @@
     RUN npm run build
     
 # ---- Production ----
-FROM --platform=linux/amd64 alpine:3.24 AS production
+FROM --platform=linux/amd64 alpine:3.25 AS production
 
 # Use the same musl-based Node binary as the build stage and install its runtime libraries.
 # The version floors force a rebuild of this layer when the GHA build cache holds an older one:
